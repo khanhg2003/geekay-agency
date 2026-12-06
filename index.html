@@ -41,6 +41,17 @@
   #err { color: var(--red); font-size: 12.5px; min-height: 16px; }
   #empty { padding: 40px; text-align: center; color: var(--muted); }
   footer { text-align: center; padding: 20px; font-size: 11.5px; color: var(--muted); }
+  tbody tr.main-row { cursor: pointer; }
+  tr.detail-row td { background: #fafafe; cursor: default; white-space: normal; padding: 0; }
+  .detail-wrap { padding: 14px 18px 18px 40px; border-top: 1px dashed var(--border); }
+  .detail-wrap h4 { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .evt-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .evt-item { display: flex; align-items: center; gap: 10px; font-size: 12.5px; padding: 6px 10px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+  .evt-icon { width: 20px; text-align: center; }
+  .evt-time { margin-left: auto; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .evt-meta { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+  .chev { display: inline-block; transition: transform 0.15s; margin-right: 6px; color: var(--muted); }
+  tr.main-row.open .chev { transform: rotate(90deg); }
 </style>
 </head>
 <body>
@@ -77,6 +88,7 @@
           <th data-key="expirySort">Hạn dùng</th>
           <th data-key="lastCheckSort">Hoạt động gần nhất</th>
           <th data-key="lastLoginSort">Đăng nhập gần nhất</th>
+          <th data-key="accountsCount">Via / Fanpage</th>
           <th data-key="appOpens">Số lần mở app</th>
           <th data-key="totalPosts">Bài đã đăng</th>
           <th data-key="totalGroupsSeeded">Nhóm đã seeding</th>
@@ -96,6 +108,7 @@ let currentUsers = [];
 let sortKey = 'lastCheckSort';
 let sortDir = -1;
 let refreshTimer = null;
+let openUsername = null;
 
 function getPass() {
   return localStorage.getItem('gk_admin_pass') || '';
@@ -141,9 +154,12 @@ function render(users) {
   const totalPosts = currentUsers.reduce((s, u) => s + (u.totalPosts || 0), 0);
   const totalSeeded = currentUsers.reduce((s, u) => s + (u.totalGroupsSeeded || 0), 0);
   const totalScraped = currentUsers.reduce((s, u) => s + (u.totalScraped || 0), 0);
+  const totalAccounts = currentUsers.reduce((s, u) => s + (u.accountsCount || 0), 0);
+  const totalFanpages = currentUsers.reduce((s, u) => s + (u.fanpagesCount || 0), 0);
   $('kpis').innerHTML = `
-    <div class="kpi"><div class="val">${currentUsers.length}</div><div class="lbl">Tổng tài khoản</div></div>
+    <div class="kpi"><div class="val">${currentUsers.length}</div><div class="lbl">Tổng nhân sự</div></div>
     <div class="kpi"><div class="val" style="color:var(--green)">${online}</div><div class="lbl">Đang hoạt động (15p)</div></div>
+    <div class="kpi"><div class="val">${totalAccounts} / ${totalFanpages}</div><div class="lbl">Tổng Via / Fanpage</div></div>
     <div class="kpi"><div class="val">${totalPosts}</div><div class="lbl">Tổng bài đã đăng</div></div>
     <div class="kpi"><div class="val">${totalSeeded}</div><div class="lbl">Tổng nhóm đã seeding</div></div>
     <div class="kpi"><div class="val">${totalScraped}</div><div class="lbl">Tổng data đã quét</div></div>
@@ -168,18 +184,87 @@ function applyFilterSort() {
   }
   $('empty').style.display = 'none';
   $('tbody').innerHTML = rows.map(u => `
-    <tr>
-      <td><b>${escapeHtml(u.username)}</b>${u.note ? ` <span style="color:var(--muted);font-size:11px">(${escapeHtml(u.note)})</span>` : ''}</td>
+    <tr class="main-row" data-username="${escapeHtml(u.username)}">
+      <td><span class="chev">▶</span><b>${escapeHtml(u.username)}</b>${u.note ? ` <span style="color:var(--muted);font-size:11px">(${escapeHtml(u.note)})</span>` : ''}</td>
       <td>${statusBadge(u)}</td>
       <td>${escapeHtml(u.expiry || '—')}</td>
       <td title="${u.lastCheck || ''}">${timeAgo(u.lastCheck).text}</td>
       <td title="${u.lastLogin || ''}">${timeAgo(u.lastLogin).text}</td>
+      <td class="num">${u.accountsCount || 0} Via · ${u.fanpagesCount || 0} FP</td>
       <td class="num">${u.appOpens || 0}</td>
       <td class="num">${u.totalPosts || 0}</td>
       <td class="num">${u.totalGroupsSeeded || 0}</td>
       <td class="num">${u.totalScraped || 0}</td>
     </tr>
   `).join('');
+
+  document.querySelectorAll('tr.main-row').forEach(tr => {
+    tr.addEventListener('click', () => toggleDetail(tr));
+    if (openUsername && tr.dataset.username === openUsername) {
+      openUsername = null; // tránh tự mở lại vòng lặp vô hạn nếu toggleDetail gọi lại render
+      toggleDetail(tr);
+    }
+  });
+}
+
+const EVENT_LABELS = {
+  login: ['🔑', 'Đăng nhập'],
+  post_published: ['📝', 'Đăng bài'],
+  group_seeded: ['💬', 'Seeding nhóm'],
+  maps_scraped: ['📍', 'Quét Maps']
+};
+
+function eventMetaText(ev) {
+  const m = ev.metadata;
+  if (!m) return '';
+  if (m.url) return m.url;
+  if (m.machine_id) return 'Máy: ' + m.machine_id;
+  if (m.query) return 'Từ khóa: ' + m.query;
+  try { return JSON.stringify(m); } catch (_) { return ''; }
+}
+
+async function toggleDetail(tr) {
+  const existing = tr.nextElementSibling;
+  if (existing && existing.classList.contains('detail-row')) {
+    existing.remove();
+    tr.classList.remove('open');
+    if (openUsername === tr.dataset.username) openUsername = null;
+    return;
+  }
+  document.querySelectorAll('tr.detail-row').forEach(r => r.remove());
+  document.querySelectorAll('tr.main-row.open').forEach(r => r.classList.remove('open'));
+  tr.classList.add('open');
+  openUsername = tr.dataset.username;
+
+  const username = tr.dataset.username;
+  const colCount = tr.children.length;
+  const detailTr = document.createElement('tr');
+  detailTr.className = 'detail-row';
+  detailTr.innerHTML = `<td colspan="${colCount}"><div class="detail-wrap">Đang tải lịch sử...</div></td>`;
+  tr.after(detailTr);
+
+  try {
+    const res = await fetch(`${API}?action=events&admin_pass=${encodeURIComponent(getPass())}&username=${encodeURIComponent(username)}&limit=50`);
+    const data = await res.json();
+    const wrap = detailTr.querySelector('.detail-wrap');
+    if (!data.ok) { wrap.textContent = 'Lỗi: ' + (data.error || 'không tải được'); return; }
+    if (!data.events.length) { wrap.innerHTML = '<h4>Lịch sử hoạt động</h4><div style="color:var(--muted);font-size:12.5px">Chưa có sự kiện nào.</div>'; return; }
+
+    wrap.innerHTML = `<h4>Lịch sử hoạt động gần đây (${data.events.length})</h4><div class="evt-list">` +
+      data.events.map(ev => {
+        const [icon, label] = EVENT_LABELS[ev.eventType] || ['•', ev.eventType];
+        const meta = eventMetaText(ev);
+        const when = new Date(ev.at).toLocaleString('vi-VN');
+        return `<div class="evt-item">
+          <span class="evt-icon">${icon}</span>
+          <span><b>${escapeHtml(label)}</b>${ev.count > 1 ? ` ×${ev.count}` : ''}</span>
+          ${meta ? `<span class="evt-meta">${escapeHtml(meta)}</span>` : ''}
+          <span class="evt-time">${when}</span>
+        </div>`;
+      }).join('') + '</div>';
+  } catch (e) {
+    detailTr.querySelector('.detail-wrap').textContent = 'Lỗi kết nối: ' + e.message;
+  }
 }
 
 function escapeHtml(s) {

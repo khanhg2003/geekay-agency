@@ -148,8 +148,12 @@ async function handleCheck(q, res) {
 
   // "check" chạy định kỳ mỗi khi extension mở/hoạt động -> dùng chính nó làm tín hiệu
   // "tần suất sử dụng" (app_opens) + "lần hoạt động gần nhất" (last_check), không cần
-  // extension gọi thêm 1 API riêng cho việc này.
-  await supabase.from('licenses').update({ last_check: new Date().toISOString() }).eq('username', row.username);
+  // extension gọi thêm 1 API riêng cho việc này. Đồng thời cập nhật luôn "đang có bao nhiêu
+  // tài khoản Facebook/Fanpage đã setup" (snapshot hiện tại, không phải cộng dồn).
+  const patch = { last_check: new Date().toISOString() };
+  if (q.accountsCount !== undefined) patch.accounts_count = Math.max(0, parseInt(q.accountsCount, 10) || 0);
+  if (q.fanpagesCount !== undefined) patch.fanpages_count = Math.max(0, parseInt(q.fanpagesCount, 10) || 0);
+  await supabase.from('licenses').update(patch).eq('username', row.username);
   await supabase.rpc('increment_usage_counter', { p_username: row.username, p_counter: 'app_opens', p_amount: 1 });
 
   return res.json({
@@ -295,11 +299,41 @@ async function handleListUsers(q, res) {
       appOpens: row.app_opens || 0,
       totalPosts: row.total_posts || 0,
       totalGroupsSeeded: row.total_groups_seeded || 0,
-      totalScraped: row.total_scraped || 0
+      totalScraped: row.total_scraped || 0,
+      accountsCount: row.accounts_count || 0,
+      fanpagesCount: row.fanpages_count || 0
     };
   });
 
   return res.json({ ok: true, users });
+}
+
+// ── Action MỚI: lịch sử chi tiết từng sự kiện của 1 tài khoản (drill-down trên dashboard) ──
+async function handleEvents(q, res) {
+  if (q.admin_pass !== ADMIN_PASSWORD) return res.json({ ok: false, error: 'Sai mật khẩu quản trị Admin.' });
+
+  const username = String(q.username || '').trim();
+  if (!username) return res.json({ ok: false, error: 'Thiếu username' });
+
+  const limit = Math.min(500, Math.max(1, parseInt(q.limit, 10) || 100));
+  const { data: rows, error } = await supabase
+    .from('usage_events')
+    .select('event_type,event_count,metadata,created_at')
+    .ilike('username', username)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error) return res.json({ ok: false, error: 'Lỗi tải lịch sử: ' + error.message });
+
+  return res.json({
+    ok: true,
+    events: (rows || []).map(r => ({
+      eventType: r.event_type,
+      count: r.event_count || 1,
+      metadata: r.metadata || null,
+      at: r.created_at
+    }))
+  });
 }
 
 // ── Action MỚI: ghi nhận 1 sự kiện sử dụng (đăng bài / seeding nhóm / quét Maps...) ──
@@ -345,7 +379,7 @@ async function handleStats(q, res) {
   const username = String(q.username || '').trim();
   let query = supabase
     .from('licenses')
-    .select('username,last_login,last_check,app_opens,total_posts,total_groups_seeded,total_scraped,status,expiry');
+    .select('username,last_login,last_check,app_opens,total_posts,total_groups_seeded,total_scraped,accounts_count,fanpages_count,status,expiry');
   if (username) query = query.ilike('username', username);
 
   const { data, error } = await query.order('last_check', { ascending: false, nullsFirst: false });
@@ -376,6 +410,7 @@ module.exports = async (req, res) => {
     if (action === 'renew') return await handleRenew(q, res);
     if (action === 'reset_machine') return await handleResetMachine(q, res);
     if (action === 'list_users') return await handleListUsers(q, res);
+    if (action === 'events') return await handleEvents(q, res);
     if (action === 'track') return await handleTrack(q, res);
     if (action === 'stats') return await handleStats(q, res);
 

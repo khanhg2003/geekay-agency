@@ -14,6 +14,8 @@ create table if not exists licenses (
   total_groups_seeded integer not null default 0,
   total_scraped integer not null default 0,
   app_opens integer not null default 0,
+  accounts_count integer not null default 0,
+  fanpages_count integer not null default 0,
   created_at timestamptz not null default now()
 );
 
