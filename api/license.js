@@ -194,6 +194,37 @@ async function handleAddUser(q, res) {
   return res.json({ ok: true, message: `Đã tạo tài khoản "${username}" thành công với hạn dùng đến ${formattedDate}.` });
 }
 
+// ── Action MỚI, chỉ dùng 1 lần: di chuyển tài khoản thật từ Google Sheets cũ sang đây,
+// giữ nguyên machineId/status/note để khách không phải kích hoạt lại thiết bị. ──
+async function handleMigrateUser(q, res) {
+  if (q.admin_pass !== ADMIN_PASSWORD) return res.json({ ok: false, error: 'Sai mật khẩu quản trị Admin.' });
+
+  const username = String(q.username || '').trim();
+  const password = String(q.password || '').trim();
+  const expiryRaw = String(q.expiry || '').trim();
+  const machineId = String(q.machineId || '').trim();
+  const status = String(q.status || 'active').trim();
+  const note = String(q.note || '').trim();
+
+  if (!username) return res.json({ ok: false, error: 'Chưa nhập Tên tài khoản.' });
+  if (!password) return res.json({ ok: false, error: 'Chưa nhập Mật khẩu.' });
+
+  const expiryDate = parseExpiryDate(expiryRaw);
+  if (!expiryDate) return res.json({ ok: false, error: 'Định dạng ngày hết hạn không hợp lệ.' });
+
+  const { error } = await supabase.from('licenses').upsert({
+    username,
+    password,
+    expiry: expiryDate.toISOString().slice(0, 10),
+    machine_id: machineId,
+    status,
+    note
+  }, { onConflict: 'username' });
+  if (error) return res.json({ ok: false, error: 'Lỗi di chuyển tài khoản: ' + error.message });
+
+  return res.json({ ok: true, message: `Đã di chuyển tài khoản "${username}".` });
+}
+
 async function handleRenew(q, res) {
   if (q.admin_pass !== ADMIN_PASSWORD) return res.json({ ok: false, error: 'Sai mật khẩu quản trị Admin.' });
 
@@ -341,6 +372,7 @@ module.exports = async (req, res) => {
     if (action === 'login') return await handleLogin(q, res);
     if (action === 'check') return await handleCheck(q, res);
     if (action === 'add_user') return await handleAddUser(q, res);
+    if (action === 'migrate_user') return await handleMigrateUser(q, res);
     if (action === 'renew') return await handleRenew(q, res);
     if (action === 'reset_machine') return await handleResetMachine(q, res);
     if (action === 'list_users') return await handleListUsers(q, res);
