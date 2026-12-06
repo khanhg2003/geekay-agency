@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GK Agentverse — Giám sát sử dụng</title>
+<style>
+  :root {
+    --bg: #f8fafc; --surface: #fff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+    --accent: #6d28d9; --accent-soft: #f5f3ff; --green: #16a34a; --red: #dc2626; --amber: #d97706;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Segoe UI', -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 12px; }
+  h1 { font-size: 18px; margin: 0; }
+  header p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  input, button, select { font-family: inherit; font-size: 13px; }
+  input[type="password"], input[type="text"] { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; width: 220px; }
+  button { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+  button.light { background: #fff; color: var(--accent); }
+  button:hover { opacity: 0.9; }
+  main { padding: 20px 24px; max-width: 1280px; margin: 0 auto; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+  .kpi .val { font-size: 22px; font-weight: 700; }
+  .kpi .lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; font-size: 13px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { background: #f8fafc; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); cursor: pointer; user-select: none; }
+  tbody tr:hover { background: var(--accent-soft); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+  .badge.online { background: #dcfce7; color: var(--green); }
+  .badge.idle { background: #fef3c7; color: var(--amber); }
+  .badge.offline { background: #f1f5f9; color: var(--muted); }
+  .badge.locked { background: #fee2e2; color: var(--red); }
+  .badge.expired { background: #fee2e2; color: var(--red); }
+  .num { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #gate { display: flex; align-items: center; justify-content: center; height: 100vh; flex-direction: column; gap: 14px; }
+  #gate .box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 28px 32px; text-align: center; min-width: 320px; }
+  #err { color: var(--red); font-size: 12.5px; min-height: 16px; }
+  #empty { padding: 40px; text-align: center; color: var(--muted); }
+  footer { text-align: center; padding: 20px; font-size: 11.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div class="box">
+    <h1 style="margin-bottom:10px">GK Agentverse — Giám sát sử dụng</h1>
+    <p style="color:var(--muted);font-size:13px;margin-bottom:16px">Nhập mật khẩu quản trị để xem thống kê nhân sự</p>
+    <input type="password" id="passInput" placeholder="Mật khẩu quản trị (ADMIN_PASSWORD)" style="width:260px;margin-bottom:10px" autofocus>
+    <div id="err"></div>
+    <button id="enterBtn" style="margin-top:4px;width:100%">Xem thống kê</button>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+  <header>
+    <div>
+      <h1>Giám sát sử dụng — GK Agentverse</h1>
+      <p id="subtitle">—</p>
+    </div>
+    <div class="toolbar">
+      <input type="text" id="searchInput" placeholder="Tìm tài khoản...">
+      <button class="light" id="refreshBtn">↻ Làm mới</button>
+      <button class="light" id="logoutBtn">Đổi mật khẩu</button>
+    </div>
+  </header>
+  <main>
+    <div class="kpis" id="kpis"></div>
+    <table>
+      <thead>
+        <tr>
+          <th data-key="username">Tài khoản</th>
+          <th data-key="statusSort">Trạng thái</th>
+          <th data-key="expirySort">Hạn dùng</th>
+          <th data-key="lastCheckSort">Hoạt động gần nhất</th>
+          <th data-key="lastLoginSort">Đăng nhập gần nhất</th>
+          <th data-key="appOpens">Số lần mở app</th>
+          <th data-key="totalPosts">Bài đã đăng</th>
+          <th data-key="totalGroupsSeeded">Nhóm đã seeding</th>
+          <th data-key="totalScraped">Data đã quét</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div id="empty" style="display:none">Chưa có tài khoản nào.</div>
+  </main>
+  <footer>Tự động làm mới mỗi 30 giây · GK Agentverse</footer>
+</div>
+
+<script>
+const API = location.origin + '/api/license';
+let currentUsers = [];
+let sortKey = 'lastCheckSort';
+let sortDir = -1;
+let refreshTimer = null;
+
+function getPass() {
+  return localStorage.getItem('gk_admin_pass') || '';
+}
+function setPass(p) {
+  localStorage.setItem('gk_admin_pass', p);
+}
+
+function timeAgo(iso) {
+  if (!iso) return { text: '—', ms: -1 };
+  const t = new Date(iso).getTime();
+  if (isNaN(t)) return { text: '—', ms: -1 };
+  const diff = Date.now() - t;
+  const mins = Math.floor(diff / 60000);
+  let text;
+  if (mins < 1) text = 'Vừa xong';
+  else if (mins < 60) text = `${mins} phút trước`;
+  else if (mins < 1440) text = `${Math.floor(mins / 60)} giờ trước`;
+  else text = `${Math.floor(mins / 1440)} ngày trước`;
+  return { text, ms: diff };
+}
+
+function statusBadge(u) {
+  if (u.isExpired) return '<span class="badge expired">Hết hạn</span>';
+  if (String(u.status).toLowerCase() === 'locked') return '<span class="badge locked">Đã khóa</span>';
+  const ago = timeAgo(u.lastCheck).ms;
+  if (ago >= 0 && ago < 15 * 60000) return '<span class="badge online">Đang hoạt động</span>';
+  if (ago >= 0 && ago < 24 * 3600000) return '<span class="badge idle">Rời rạc</span>';
+  return '<span class="badge offline">Không hoạt động</span>';
+}
+
+function render(users) {
+  currentUsers = users.map(u => ({
+    ...u,
+    statusSort: u.isExpired ? 0 : (String(u.status).toLowerCase() === 'locked' ? 1 : 2),
+    expirySort: (() => { const p = (u.expiry || '').split('/'); return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : ''; })(),
+    lastCheckSort: u.lastCheck ? new Date(u.lastCheck).getTime() : 0,
+    lastLoginSort: u.lastLogin ? new Date(u.lastLogin).getTime() : 0
+  }));
+  applyFilterSort();
+
+  const online = currentUsers.filter(u => timeAgo(u.lastCheck).ms >= 0 && timeAgo(u.lastCheck).ms < 15 * 60000).length;
+  const totalPosts = currentUsers.reduce((s, u) => s + (u.totalPosts || 0), 0);
+  const totalSeeded = currentUsers.reduce((s, u) => s + (u.totalGroupsSeeded || 0), 0);
+  const totalScraped = currentUsers.reduce((s, u) => s + (u.totalScraped || 0), 0);
+  $('kpis').innerHTML = `
+    <div class="kpi"><div class="val">${currentUsers.length}</div><div class="lbl">Tổng tài khoản</div></div>
+    <div class="kpi"><div class="val" style="color:var(--green)">${online}</div><div class="lbl">Đang hoạt động (15p)</div></div>
+    <div class="kpi"><div class="val">${totalPosts}</div><div class="lbl">Tổng bài đã đăng</div></div>
+    <div class="kpi"><div class="val">${totalSeeded}</div><div class="lbl">Tổng nhóm đã seeding</div></div>
+    <div class="kpi"><div class="val">${totalScraped}</div><div class="lbl">Tổng data đã quét</div></div>
+  `;
+  $('subtitle').textContent = `Cập nhật lúc ${new Date().toLocaleTimeString('vi-VN')}`;
+}
+
+function applyFilterSort() {
+  const q = $('searchInput').value.trim().toLowerCase();
+  let rows = currentUsers.filter(u => !q || u.username.toLowerCase().includes(q));
+  rows.sort((a, b) => {
+    const av = a[sortKey], bv = b[sortKey];
+    if (av < bv) return -1 * sortDir;
+    if (av > bv) return 1 * sortDir;
+    return 0;
+  });
+
+  if (!rows.length) {
+    $('empty').style.display = 'block';
+    $('tbody').innerHTML = '';
+    return;
+  }
+  $('empty').style.display = 'none';
+  $('tbody').innerHTML = rows.map(u => `
+    <tr>
+      <td><b>${escapeHtml(u.username)}</b>${u.note ? ` <span style="color:var(--muted);font-size:11px">(${escapeHtml(u.note)})</span>` : ''}</td>
+      <td>${statusBadge(u)}</td>
+      <td>${escapeHtml(u.expiry || '—')}</td>
+      <td title="${u.lastCheck || ''}">${timeAgo(u.lastCheck).text}</td>
+      <td title="${u.lastLogin || ''}">${timeAgo(u.lastLogin).text}</td>
+      <td class="num">${u.appOpens || 0}</td>
+      <td class="num">${u.totalPosts || 0}</td>
+      <td class="num">${u.totalGroupsSeeded || 0}</td>
+      <td class="num">${u.totalScraped || 0}</td>
+    </tr>
+  `).join('');
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function $(id) { return document.getElementById(id); }
+
+async function loadStats() {
+  const pass = getPass();
+  if (!pass) return showGate();
+  try {
+    const res = await fetch(`${API}?action=list_users&admin_pass=${encodeURIComponent(pass)}`);
+    const data = await res.json();
+    if (!data.ok) {
+      showGate(data.error || 'Sai mật khẩu quản trị.');
+      return;
+    }
+    $('gate').style.display = 'none';
+    $('app').style.display = 'block';
+    render(data.users || []);
+  } catch (e) {
+    $('err').textContent = 'Lỗi kết nối: ' + e.message;
+  }
+}
+
+function showGate(err) {
+  $('app').style.display = 'none';
+  $('gate').style.display = 'flex';
+  $('err').textContent = err || '';
+  if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+}
+
+$('enterBtn').addEventListener('click', () => {
+  const p = $('passInput').value.trim();
+  if (!p) { $('err').textContent = 'Vui lòng nhập mật khẩu.'; return; }
+  setPass(p);
+  loadStats().then(() => {
+    if ($('app').style.display !== 'none' && !refreshTimer) {
+      refreshTimer = setInterval(loadStats, 30000);
+    }
+  });
+});
+$('passInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('enterBtn').click(); });
+$('refreshBtn').addEventListener('click', loadStats);
+$('logoutBtn').addEventListener('click', () => {
+  localStorage.removeItem('gk_admin_pass');
+  showGate();
+});
+$('searchInput').addEventListener('input', applyFilterSort);
+document.querySelectorAll('th[data-key]').forEach(th => {
+  th.addEventListener('click', () => {
+    const key = th.dataset.key;
+    if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = -1; }
+    applyFilterSort();
+  });
+});
+
+loadStats().then(() => {
+  if ($('app').style.display !== 'none' && !refreshTimer) {
+    refreshTimer = setInterval(loadStats, 30000);
+  }
+});
+</script>
+</body>
+</html>
