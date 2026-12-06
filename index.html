@@ -101,6 +101,23 @@
   table.log-table .t-count { font-family: var(--mono); color: var(--muted); text-align: right; }
 
   .empty-state { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted-2); font-size: 12.5px; }
+
+  /* ── Period selector ── */
+  .period-group { display: flex; border: 1px solid var(--border-2); border-radius: 3px; overflow: hidden; }
+  .period-btn { padding: 6px 11px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: #fff; border: none; border-right: 1px solid var(--border-2); cursor: pointer; }
+  .period-btn:last-child { border-right: none; }
+  .period-btn.active { background: var(--text); color: #fff; }
+
+  /* ── Ranking view ── */
+  .rank-wrap { flex: 1; overflow-y: auto; padding: 16px 24px; }
+  table.rank-table th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-2); font-weight: 600; padding: 8px 14px; background: #faf9fc; border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; }
+  table.rank-table th.num, table.rank-table td.num { text-align: right; }
+  table.rank-table td { padding: 8px 14px; border-bottom: 1px solid var(--border); }
+  table.rank-table tr:last-child td { border-bottom: none; }
+  table.rank-table { border: 1px solid var(--border); border-radius: 3px; overflow: hidden; background: #fff; }
+  .rank-pos { font-family: var(--mono); color: var(--muted-2); width: 28px; display: inline-block; }
+  .rank-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+  td.num, th.num { font-family: var(--mono); }
 </style>
 </head>
 <body>
@@ -120,7 +137,8 @@
     <div class="side-nav">
       <div class="brand"><b>GK Agentverse</b><span>GIÁM SÁT NHÂN SỰ</span></div>
       <div class="nav-section">Nhân sự</div>
-      <div class="nav-item active">Tổng quan</div>
+      <div class="nav-item active" data-view="overview">Tổng quan</div>
+      <div class="nav-item" data-view="ranking">Xếp hạng</div>
       <div class="nav-section">Hệ thống</div>
       <div class="nav-item" id="navLogout">Đổi mật khẩu</div>
       <div class="foot">Làm mới tự động mỗi 30s</div>
@@ -130,6 +148,12 @@
       <div class="topbar">
         <div><h1>Giám sát nhân sự<span class="meta" id="subtitle">—</span></h1></div>
         <div class="toolbar">
+          <div class="period-group" id="periodGroup">
+            <button class="period-btn" data-period="today">Hôm nay</button>
+            <button class="period-btn" data-period="7d">7 ngày</button>
+            <button class="period-btn" data-period="30d">30 ngày</button>
+            <button class="period-btn active" data-period="all">Toàn bộ</button>
+          </div>
           <input type="text" id="searchInput" placeholder="Tìm tài khoản...">
           <button class="btn" id="refreshBtn">Làm mới</button>
         </div>
@@ -137,7 +161,7 @@
 
       <div class="metric-strip" id="kpis"></div>
 
-      <div class="content">
+      <div class="content" id="viewOverview">
         <div class="pane-list">
           <div class="list-head"><div>Tài khoản</div><div style="text-align:right">Hoạt động</div></div>
           <div id="listPane"></div>
@@ -146,6 +170,8 @@
           <div class="empty-state">Chọn 1 tài khoản bên trái để xem chi tiết</div>
         </div>
       </div>
+
+      <div class="rank-wrap" id="viewRanking" style="display:none"></div>
     </div>
   </div>
 </div>
@@ -155,6 +181,38 @@ const API = location.origin + '/api/license';
 let currentUsers = [];
 let selectedUsername = null;
 let refreshTimer = null;
+let currentPeriod = 'all';
+let periodSummary = {}; // { username: { post_published, group_seeded, maps_scraped, login } }
+let currentView = 'overview';
+let rankSortKey = 'total';
+let rankSortDir = -1;
+
+function getPeriodRange(period) {
+  if (period === 'all') return null;
+  const now = new Date();
+  let from;
+  if (period === 'today') { from = new Date(now); from.setHours(0, 0, 0, 0); }
+  else if (period === '7d') from = new Date(now.getTime() - 7 * 86400000);
+  else if (period === '30d') from = new Date(now.getTime() - 30 * 86400000);
+  return { from: from.toISOString(), to: now.toISOString() };
+}
+
+function periodCount(username, eventType) {
+  if (currentPeriod === 'all') return null;
+  return (periodSummary[username] && periodSummary[username][eventType]) || 0;
+}
+
+async function loadPeriodSummary() {
+  const range = getPeriodRange(currentPeriod);
+  if (!range) { periodSummary = {}; return; }
+  try {
+    const res = await fetch(`${API}?action=period_summary&admin_pass=${encodeURIComponent(getPass())}&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`);
+    const data = await res.json();
+    periodSummary = data.ok ? (data.summary || {}) : {};
+  } catch (_) {
+    periodSummary = {};
+  }
+}
 
 function $(id) { return document.getElementById(id); }
 function getPass() { return localStorage.getItem('gk_admin_pass') || ''; }
@@ -201,22 +259,28 @@ function statusInfo(u) {
   return { key: 'offline', label: 'Không hoạt động' };
 }
 
+function periodOrLifetime(u, eventType, lifetimeVal) {
+  const p = periodCount(u.username, eventType);
+  return p === null ? (lifetimeVal || 0) : p;
+}
+
 function render(users) {
   currentUsers = users;
   const online = users.filter(u => statusInfo(u).key === 'online').length;
-  const totalPosts = users.reduce((s, u) => s + (u.totalPosts || 0), 0);
-  const totalSeeded = users.reduce((s, u) => s + (u.totalGroupsSeeded || 0), 0);
-  const totalScraped = users.reduce((s, u) => s + (u.totalScraped || 0), 0);
   const totalAccounts = users.reduce((s, u) => s + (u.accountsCount || 0), 0);
   const totalFanpages = users.reduce((s, u) => s + (u.fanpagesCount || 0), 0);
+  const totalPosts = users.reduce((s, u) => s + periodOrLifetime(u, 'post_published', u.totalPosts), 0);
+  const totalSeeded = users.reduce((s, u) => s + periodOrLifetime(u, 'group_seeded', u.totalGroupsSeeded), 0);
+  const totalScraped = users.reduce((s, u) => s + periodOrLifetime(u, 'maps_scraped', u.totalScraped), 0);
+  const periodLabel = currentPeriod === 'all' ? '' : ' (giai đoạn đã chọn)';
 
   $('kpis').innerHTML = `
     <div class="metric"><div class="l">Nhân sự</div><div class="v">${fmtNum(users.length)}</div></div>
     <div class="metric"><div class="l">Đang hoạt động</div><div class="v accent">${fmtNum(online)}</div></div>
     <div class="metric"><div class="l">Via / Fanpage</div><div class="v">${fmtNum(totalAccounts)} / ${fmtNum(totalFanpages)}</div></div>
-    <div class="metric"><div class="l">Bài đã đăng</div><div class="v">${fmtNum(totalPosts)}</div></div>
-    <div class="metric"><div class="l">Nhóm đã seeding</div><div class="v">${fmtNum(totalSeeded)}</div></div>
-    <div class="metric"><div class="l">Data đã quét</div><div class="v">${fmtNum(totalScraped)}</div></div>
+    <div class="metric"><div class="l">Bài đã đăng${periodLabel}</div><div class="v">${fmtNum(totalPosts)}</div></div>
+    <div class="metric"><div class="l">Nhóm đã seeding${periodLabel}</div><div class="v">${fmtNum(totalSeeded)}</div></div>
+    <div class="metric"><div class="l">Data đã quét${periodLabel}</div><div class="v">${fmtNum(totalScraped)}</div></div>
   `;
   $('subtitle').textContent = `Cập nhật ${new Date().toLocaleTimeString('vi-VN')} · ${users.length} tài khoản`;
 
@@ -226,6 +290,7 @@ function render(users) {
     if (u) renderDetail(u);
     else { selectedUsername = null; $('detailPane').innerHTML = '<div class="empty-state">Chọn 1 tài khoản bên trái để xem chi tiết</div>'; }
   }
+  if (currentView === 'ranking') renderRanking();
 }
 
 function renderList() {
@@ -264,6 +329,8 @@ function renderList() {
   });
 }
 
+const PERIOD_LABELS = { today: 'hôm nay', '7d': '7 ngày qua', '30d': '30 ngày qua', all: 'toàn bộ' };
+
 const EVENT_LABELS = {
   login: 'Đăng nhập',
   post_published: 'Đăng bài',
@@ -293,14 +360,14 @@ async function renderDetail(u) {
       <span class="status-tag ${st.key}">${st.label}</span>
     </div>
 
-    <div class="section-title">Số liệu</div>
+    <div class="section-title">Số liệu${currentPeriod === 'all' ? ' — toàn bộ thời gian' : ' — ' + PERIOD_LABELS[currentPeriod]}</div>
     <div class="data-grid">
-      <div class="data-cell"><div class="v">${fmtNum(u.accountsCount)}</div><div class="l">Via cá nhân</div></div>
-      <div class="data-cell"><div class="v">${fmtNum(u.fanpagesCount)}</div><div class="l">Fanpage</div></div>
-      <div class="data-cell"><div class="v">${fmtNum(u.appOpens)}</div><div class="l">Lần mở app</div></div>
-      <div class="data-cell"><div class="v">${fmtNum(u.totalPosts)}</div><div class="l">Bài đã đăng</div></div>
-      <div class="data-cell"><div class="v">${fmtNum(u.totalGroupsSeeded)}</div><div class="l">Nhóm seeding</div></div>
-      <div class="data-cell"><div class="v">${fmtNum(u.totalScraped)}</div><div class="l">Data đã quét</div></div>
+      <div class="data-cell"><div class="v">${fmtNum(u.accountsCount)}</div><div class="l">Via cá nhân (hiện tại)</div></div>
+      <div class="data-cell"><div class="v">${fmtNum(u.fanpagesCount)}</div><div class="l">Fanpage (hiện tại)</div></div>
+      <div class="data-cell"><div class="v">${fmtNum(u.appOpens)}</div><div class="l">Lần mở app (toàn bộ)</div></div>
+      <div class="data-cell"><div class="v">${fmtNum(periodOrLifetime(u, 'post_published', u.totalPosts))}</div><div class="l">Bài đã đăng</div></div>
+      <div class="data-cell"><div class="v">${fmtNum(periodOrLifetime(u, 'group_seeded', u.totalGroupsSeeded))}</div><div class="l">Nhóm seeding</div></div>
+      <div class="data-cell"><div class="v">${fmtNum(periodOrLifetime(u, 'maps_scraped', u.totalScraped))}</div><div class="l">Data đã quét</div></div>
       <div class="data-cell" style="grid-column:span 2"><div class="v" style="font-size:13px">${fmtDateTime(u.lastLogin)}</div><div class="l">Đăng nhập gần nhất</div></div>
     </div>
 
@@ -332,6 +399,68 @@ async function renderDetail(u) {
   }
 }
 
+const RANK_METRICS = [
+  { key: 'post_published', lifetimeKey: 'totalPosts', label: 'Bài đã đăng' },
+  { key: 'group_seeded', lifetimeKey: 'totalGroupsSeeded', label: 'Nhóm seeding' },
+  { key: 'maps_scraped', lifetimeKey: 'totalScraped', label: 'Data đã quét' }
+];
+
+function renderRanking() {
+  const wrap = $('viewRanking');
+  const rows = currentUsers.map(u => {
+    const vals = {};
+    let total = 0;
+    RANK_METRICS.forEach(m => {
+      const v = periodOrLifetime(u, m.key, u[m.lifetimeKey]);
+      vals[m.key] = v;
+      total += v;
+    });
+    return { username: u.username, ...vals, total };
+  });
+
+  rows.sort((a, b) => (a[rankSortKey] - b[rankSortKey]) * rankSortDir);
+
+  const periodLabel = PERIOD_LABELS[currentPeriod];
+  wrap.innerHTML = `
+    <div class="section-title" style="margin-bottom:12px">Xếp hạng theo sản lượng — ${periodLabel}</div>
+    <table class="rank-table">
+      <thead><tr>
+        <th style="width:40px">#</th>
+        <th>Tài khoản</th>
+        <th class="num" data-sort="post_published">Bài đăng</th>
+        <th class="num" data-sort="group_seeded">Seeding</th>
+        <th class="num" data-sort="maps_scraped">Data quét</th>
+        <th class="num" data-sort="total">Tổng</th>
+      </tr></thead>
+      <tbody>${rows.map((r, i) => `<tr>
+        <td class="rank-pos">${i + 1}</td>
+        <td><span class="rank-name"><span class="avatar" style="width:20px;height:20px;font-size:9px;border-radius:3px;background:${avatarColor(r.username)}">${initials(r.username)}</span>${escapeHtml(r.username)}</span></td>
+        <td class="num">${fmtNum(r.post_published)}</td>
+        <td class="num">${fmtNum(r.group_seeded)}</td>
+        <td class="num">${fmtNum(r.maps_scraped)}</td>
+        <td class="num"><b>${fmtNum(r.total)}</b></td>
+      </tr>`).join('')}</tbody>
+    </table>
+  `;
+
+  wrap.querySelectorAll('th[data-sort]').forEach(th => {
+    th.addEventListener('click', () => {
+      const key = th.dataset.sort;
+      if (rankSortKey === key) rankSortDir *= -1; else { rankSortKey = key; rankSortDir = -1; }
+      renderRanking();
+    });
+  });
+}
+
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.nav-item[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === view));
+  $('viewOverview').style.display = view === 'overview' ? 'flex' : 'none';
+  $('viewRanking').style.display = view === 'ranking' ? 'block' : 'none';
+  $('searchInput').style.display = view === 'overview' ? '' : 'none';
+  if (view === 'ranking') renderRanking();
+}
+
 async function loadStats() {
   const pass = getPass();
   if (!pass) return showGate();
@@ -341,6 +470,7 @@ async function loadStats() {
     if (!data.ok) { showGate(data.error || 'Sai mật khẩu quản trị.'); return; }
     $('gate').style.display = 'none';
     $('app').style.display = 'block';
+    await loadPeriodSummary();
     render(data.users || []);
   } catch (e) {
     $('err').textContent = 'Lỗi kết nối: ' + e.message;
@@ -365,6 +495,18 @@ $('passInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('ente
 $('refreshBtn').addEventListener('click', loadStats);
 $('navLogout').addEventListener('click', () => { localStorage.removeItem('gk_admin_pass'); showGate(); });
 $('searchInput').addEventListener('input', renderList);
+document.querySelectorAll('.nav-item[data-view]').forEach(el => {
+  el.addEventListener('click', () => switchView(el.dataset.view));
+});
+document.querySelectorAll('.period-btn').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    if (btn.dataset.period === currentPeriod) return;
+    currentPeriod = btn.dataset.period;
+    document.querySelectorAll('.period-btn').forEach(b => b.classList.toggle('active', b === btn));
+    await loadPeriodSummary();
+    render(currentUsers);
+  });
+});
 
 loadStats().then(() => { if ($('app').style.display !== 'none') startAutoRefresh(); });
 </script>

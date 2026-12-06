@@ -336,6 +336,30 @@ async function handleEvents(q, res) {
   });
 }
 
+// ── Action MỚI: tổng hợp số liệu theo từng tài khoản trong 1 khoảng thời gian (dùng cho
+// "hôm nay làm được bao nhiêu" và bảng xếp hạng) — gọi hàm SQL get_usage_summary. ──
+async function handlePeriodSummary(q, res) {
+  if (q.admin_pass !== ADMIN_PASSWORD) return res.json({ ok: false, error: 'Sai mật khẩu quản trị Admin.' });
+
+  const from = String(q.from || '').trim();
+  const to = String(q.to || '').trim();
+  if (!from || !to || isNaN(new Date(from).getTime()) || isNaN(new Date(to).getTime())) {
+    return res.json({ ok: false, error: 'Thiếu hoặc sai định dạng from/to (ISO datetime).' });
+  }
+
+  const { data, error } = await supabase.rpc('get_usage_summary', { p_from: from, p_to: to });
+  if (error) return res.json({ ok: false, error: 'Lỗi tổng hợp: ' + error.message });
+
+  // Gộp lại dạng { username: { post_published: n, group_seeded: n, maps_scraped: n, login: n } }
+  const byUser = {};
+  for (const r of data || []) {
+    if (!byUser[r.username]) byUser[r.username] = {};
+    byUser[r.username][r.event_type] = Number(r.total) || 0;
+  }
+
+  return res.json({ ok: true, from, to, summary: byUser });
+}
+
 // ── Action MỚI: ghi nhận 1 sự kiện sử dụng (đăng bài / seeding nhóm / quét Maps...) ──
 const TRACK_COUNTER_BY_EVENT = {
   post_published: 'total_posts',
@@ -411,6 +435,7 @@ module.exports = async (req, res) => {
     if (action === 'reset_machine') return await handleResetMachine(q, res);
     if (action === 'list_users') return await handleListUsers(q, res);
     if (action === 'events') return await handleEvents(q, res);
+    if (action === 'period_summary') return await handlePeriodSummary(q, res);
     if (action === 'track') return await handleTrack(q, res);
     if (action === 'stats') return await handleStats(q, res);
 
