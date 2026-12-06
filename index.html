@@ -3,124 +3,171 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GK Agentverse — Giám sát sử dụng</title>
+<title>GK Agentverse — CRM Giám sát</title>
 <style>
   :root {
-    --bg: #f8fafc; --surface: #fff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
-    --accent: #6d28d9; --accent-soft: #f5f3ff; --green: #16a34a; --red: #dc2626; --amber: #d97706;
+    --bg: #f5f4fa; --surface: #fff; --border: #e5e3ef; --text: #171426; --muted: #6b6880;
+    --accent: #6d28d9; --accent-2: #8b5cf6; --accent-soft: #f3effe; --accent-border: #ddd6fe;
+    --green: #16a34a; --green-soft: #dcfce7; --red: #dc2626; --red-soft: #fee2e2;
+    --amber: #d97706; --amber-soft: #fef3c7; --radius: 10px;
+    --shadow: 0 1px 2px rgba(23,20,38,0.04), 0 1px 10px rgba(23,20,38,0.03);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: 'Segoe UI', -apple-system, sans-serif; background: var(--bg); color: var(--text); }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 12px; }
-  h1 { font-size: 18px; margin: 0; }
-  header p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
-  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  input, button, select { font-family: inherit; font-size: 13px; }
-  input[type="password"], input[type="text"] { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; width: 220px; }
-  button { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
-  button.light { background: #fff; color: var(--accent); }
-  button:hover { opacity: 0.9; }
-  main { padding: 20px 24px; max-width: 1280px; margin: 0 auto; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 12px; margin-bottom: 18px; }
-  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
-  .kpi .val { font-size: 22px; font-weight: 700; }
-  .kpi .lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; font-size: 13px; }
-  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-  th { background: #f8fafc; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); cursor: pointer; user-select: none; }
-  tbody tr:hover { background: var(--accent-soft); }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
-  .badge.online { background: #dcfce7; color: var(--green); }
-  .badge.idle { background: #fef3c7; color: var(--amber); }
-  .badge.offline { background: #f1f5f9; color: var(--muted); }
-  .badge.locked { background: #fee2e2; color: var(--red); }
-  .badge.expired { background: #fee2e2; color: var(--red); }
-  .num { font-variant-numeric: tabular-nums; font-weight: 600; }
-  #gate { display: flex; align-items: center; justify-content: center; height: 100vh; flex-direction: column; gap: 14px; }
-  #gate .box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 28px 32px; text-align: center; min-width: 320px; }
-  #err { color: var(--red); font-size: 12.5px; min-height: 16px; }
-  #empty { padding: 40px; text-align: center; color: var(--muted); }
-  footer { text-align: center; padding: 20px; font-size: 11.5px; color: var(--muted); }
-  tbody tr.main-row { cursor: pointer; }
-  tr.detail-row td { background: #fafafe; cursor: default; white-space: normal; padding: 0; }
-  .detail-wrap { padding: 14px 18px 18px 40px; border-top: 1px dashed var(--border); }
-  .detail-wrap h4 { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
-  .evt-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-  .evt-item { display: flex; align-items: center; gap: 10px; font-size: 12.5px; padding: 6px 10px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
-  .evt-icon { width: 20px; text-align: center; }
-  .evt-time { margin-left: auto; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
-  .evt-meta { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
-  .chev { display: inline-block; transition: transform 0.15s; margin-right: 6px; color: var(--muted); }
-  tr.main-row.open .chev { transform: rotate(90deg); }
+  body { margin: 0; font-family: 'Inter', 'Segoe UI', -apple-system, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  button, input { font-family: inherit; }
+
+  /* ── Login gate ── */
+  #gate { display: flex; align-items: center; justify-content: center; height: 100vh; }
+  #gate .box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 36px 40px; text-align: center; min-width: 340px; box-shadow: var(--shadow); }
+  #gate .logo { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); margin: 0 auto 16px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 16px; }
+  #gate h1 { font-size: 17px; margin: 0 0 4px; }
+  #gate p { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
+  #gate input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; margin-bottom: 10px; }
+  #gate button { width: 100%; padding: 10px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+  #err { color: var(--red); font-size: 12px; min-height: 16px; margin-bottom: 6px; }
+
+  /* ── App shell ── */
+  #app { display: none; height: 100vh; }
+  .shell { display: flex; height: 100%; }
+
+  .side-nav { width: 220px; flex-shrink: 0; background: #16112b; color: #e9e6f5; display: flex; flex-direction: column; }
+  .side-nav .brand { display: flex; align-items: center; gap: 10px; padding: 18px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .side-nav .brand .logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--accent-2), #a78bfa); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; color: #fff; flex-shrink: 0; }
+  .side-nav .brand b { font-size: 13.5px; }
+  .side-nav .brand span { display: block; font-size: 10px; color: #9b96b5; letter-spacing: 0.04em; }
+  .nav-section { padding: 14px 10px 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: #85809e; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 14px; margin: 1px 8px; border-radius: 8px; font-size: 13px; color: #d6d2ea; cursor: pointer; }
+  .nav-item.active { background: rgba(139,92,246,0.22); color: #fff; font-weight: 600; }
+  .nav-item:not(.active):hover { background: rgba(255,255,255,0.05); }
+  .side-nav .foot { margin-top: auto; padding: 14px 16px; font-size: 11px; color: #827da0; border-top: 1px solid rgba(255,255,255,0.08); }
+
+  .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border); gap: 12px; flex-wrap: wrap; }
+  .topbar h1 { font-size: 17px; margin: 0; }
+  .topbar p { margin: 1px 0 0; font-size: 12px; color: var(--muted); }
+  .toolbar { display: flex; gap: 8px; align-items: center; }
+  input[type="text"] { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; width: 200px; font-size: 13px; }
+  .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--text); font-weight: 600; font-size: 12.5px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:hover { filter: brightness(0.97); }
+
+  .content { flex: 1; overflow: hidden; display: flex; flex-direction: column; padding: 18px 24px 0; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 12px; }
+  .kpi .ic { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+  .kpi .val { font-size: 19px; font-weight: 800; line-height: 1.1; }
+  .kpi .lbl { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .panes { flex: 1; display: flex; gap: 16px; min-height: 0; padding-bottom: 18px; }
+  .pane-list { width: 340px; flex-shrink: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow-y: auto; }
+  .contact-row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .contact-row:last-child { border-bottom: none; }
+  .contact-row:hover { background: var(--accent-soft); }
+  .contact-row.active { background: var(--accent-soft); border-left: 3px solid var(--accent); padding-left: 11px; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13.5px; color: #fff; flex-shrink: 0; position: relative; }
+  .dot { position: absolute; bottom: -1px; right: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--surface); }
+  .dot.online { background: var(--green); } .dot.idle { background: var(--amber); } .dot.offline { background: #c7c4d6; } .dot.locked, .dot.expired { background: var(--red); }
+  .c-name { font-weight: 700; font-size: 13px; }
+  .c-sub { font-size: 11.5px; color: var(--muted); }
+  .c-right { margin-left: auto; text-align: right; font-size: 11px; color: var(--muted); }
+
+  .pane-detail { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow-y: auto; padding: 24px 28px; }
+  .d-head { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+  .d-head .avatar { width: 56px; height: 56px; font-size: 20px; }
+  .d-head h2 { margin: 0; font-size: 19px; }
+  .d-head .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+  .badge.online { background: var(--green-soft); color: var(--green); }
+  .badge.idle { background: var(--amber-soft); color: var(--amber); }
+  .badge.offline { background: #f1f0f7; color: var(--muted); }
+  .badge.locked, .badge.expired { background: var(--red-soft); color: var(--red); }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px,1fr)); gap: 10px; margin-bottom: 24px; }
+  .stat-tile { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .stat-tile .n { font-size: 20px; font-weight: 800; }
+  .stat-tile .l { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; margin: 0 0 10px; }
+  .evt-list { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .evt-item { display: flex; align-items: center; gap: 12px; font-size: 12.5px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .evt-item:last-child { border-bottom: none; }
+  .evt-item:nth-child(odd) { background: #fcfbff; }
+  .evt-icon { width: 28px; height: 28px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+  .evt-time { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .evt-meta { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+
+  .empty-state { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); font-size: 13px; flex-direction: column; gap: 8px; }
 </style>
 </head>
 <body>
 
 <div id="gate">
   <div class="box">
-    <h1 style="margin-bottom:10px">GK Agentverse — Giám sát sử dụng</h1>
-    <p style="color:var(--muted);font-size:13px;margin-bottom:16px">Nhập mật khẩu quản trị để xem thống kê nhân sự</p>
-    <input type="password" id="passInput" placeholder="Mật khẩu quản trị (ADMIN_PASSWORD)" style="width:260px;margin-bottom:10px" autofocus>
+    <div class="logo">GK</div>
+    <h1>GK Agentverse CRM</h1>
+    <p>Nhập mật khẩu quản trị để xem giám sát nhân sự</p>
+    <input type="password" id="passInput" placeholder="Mật khẩu quản trị" autofocus>
     <div id="err"></div>
-    <button id="enterBtn" style="margin-top:4px;width:100%">Xem thống kê</button>
+    <button id="enterBtn">Đăng nhập</button>
   </div>
 </div>
 
-<div id="app" style="display:none">
-  <header>
-    <div>
-      <h1>Giám sát sử dụng — GK Agentverse</h1>
-      <p id="subtitle">—</p>
+<div id="app">
+  <div class="shell">
+    <div class="side-nav">
+      <div class="brand">
+        <div class="logo">GK</div>
+        <div><b>GK Agentverse</b><span>CRM GIÁM SÁT</span></div>
+      </div>
+      <div class="nav-section">Nhân sự</div>
+      <div class="nav-item active">👥 Tổng quan</div>
+      <div class="nav-section">Hệ thống</div>
+      <div class="nav-item" id="navLogout">🔒 Đổi mật khẩu</div>
+      <div class="foot">Tự động làm mới mỗi 30s</div>
     </div>
-    <div class="toolbar">
-      <input type="text" id="searchInput" placeholder="Tìm tài khoản...">
-      <button class="light" id="refreshBtn">↻ Làm mới</button>
-      <button class="light" id="logoutBtn">Đổi mật khẩu</button>
+
+    <div class="main-col">
+      <div class="topbar">
+        <div>
+          <h1>Giám sát nhân sự</h1>
+          <p id="subtitle">—</p>
+        </div>
+        <div class="toolbar">
+          <input type="text" id="searchInput" placeholder="Tìm tài khoản...">
+          <button class="btn" id="refreshBtn">↻ Làm mới</button>
+        </div>
+      </div>
+
+      <div class="content">
+        <div class="kpis" id="kpis"></div>
+        <div class="panes">
+          <div class="pane-list" id="listPane"></div>
+          <div class="pane-detail" id="detailPane">
+            <div class="empty-state">👈<div>Chọn 1 nhân sự bên trái để xem chi tiết</div></div>
+          </div>
+        </div>
+      </div>
     </div>
-  </header>
-  <main>
-    <div class="kpis" id="kpis"></div>
-    <table>
-      <thead>
-        <tr>
-          <th data-key="username">Tài khoản</th>
-          <th data-key="statusSort">Trạng thái</th>
-          <th data-key="expirySort">Hạn dùng</th>
-          <th data-key="lastCheckSort">Hoạt động gần nhất</th>
-          <th data-key="lastLoginSort">Đăng nhập gần nhất</th>
-          <th data-key="accountsCount">Via / Fanpage</th>
-          <th data-key="appOpens">Số lần mở app</th>
-          <th data-key="totalPosts">Bài đã đăng</th>
-          <th data-key="totalGroupsSeeded">Nhóm đã seeding</th>
-          <th data-key="totalScraped">Data đã quét</th>
-        </tr>
-      </thead>
-      <tbody id="tbody"></tbody>
-    </table>
-    <div id="empty" style="display:none">Chưa có tài khoản nào.</div>
-  </main>
-  <footer>Tự động làm mới mỗi 30 giây · GK Agentverse</footer>
+  </div>
 </div>
 
 <script>
 const API = location.origin + '/api/license';
 let currentUsers = [];
-let sortKey = 'lastCheckSort';
-let sortDir = -1;
+let selectedUsername = null;
 let refreshTimer = null;
-let openUsername = null;
 
-function getPass() {
-  return localStorage.getItem('gk_admin_pass') || '';
-}
-function setPass(p) {
-  localStorage.setItem('gk_admin_pass', p);
+function $(id) { return document.getElementById(id); }
+function getPass() { return localStorage.getItem('gk_admin_pass') || ''; }
+function setPass(p) { localStorage.setItem('gk_admin_pass', p); }
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function timeAgo(iso) {
-  if (!iso) return { text: '—', ms: -1 };
+  if (!iso) return { text: 'Chưa từng', ms: -1 };
   const t = new Date(iso).getTime();
-  if (isNaN(t)) return { text: '—', ms: -1 };
+  if (isNaN(t)) return { text: 'Chưa từng', ms: -1 };
   const diff = Date.now() - t;
   const mins = Math.floor(diff / 60000);
   let text;
@@ -131,79 +178,88 @@ function timeAgo(iso) {
   return { text, ms: diff };
 }
 
-function statusBadge(u) {
-  if (u.isExpired) return '<span class="badge expired">Hết hạn</span>';
-  if (String(u.status).toLowerCase() === 'locked') return '<span class="badge locked">Đã khóa</span>';
+const AVATAR_COLORS = ['#6d28d9', '#0891b2', '#be185d', '#b45309', '#15803d', '#1d4ed8', '#9d174d', '#4338ca'];
+function avatarColor(name) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+function initials(name) {
+  return (name || '?').trim().slice(0, 2).toUpperCase();
+}
+
+function statusInfo(u) {
+  if (u.isExpired) return { key: 'expired', label: 'Hết hạn' };
+  if (String(u.status).toLowerCase() === 'locked') return { key: 'locked', label: 'Đã khóa' };
   const ago = timeAgo(u.lastCheck).ms;
-  if (ago >= 0 && ago < 15 * 60000) return '<span class="badge online">Đang hoạt động</span>';
-  if (ago >= 0 && ago < 24 * 3600000) return '<span class="badge idle">Rời rạc</span>';
-  return '<span class="badge offline">Không hoạt động</span>';
+  if (ago >= 0 && ago < 15 * 60000) return { key: 'online', label: 'Đang hoạt động' };
+  if (ago >= 0 && ago < 24 * 3600000) return { key: 'idle', label: 'Rời rạc' };
+  return { key: 'offline', label: 'Không hoạt động' };
 }
 
 function render(users) {
-  currentUsers = users.map(u => ({
-    ...u,
-    statusSort: u.isExpired ? 0 : (String(u.status).toLowerCase() === 'locked' ? 1 : 2),
-    expirySort: (() => { const p = (u.expiry || '').split('/'); return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : ''; })(),
-    lastCheckSort: u.lastCheck ? new Date(u.lastCheck).getTime() : 0,
-    lastLoginSort: u.lastLogin ? new Date(u.lastLogin).getTime() : 0
-  }));
-  applyFilterSort();
+  currentUsers = users;
+  const online = users.filter(u => statusInfo(u).key === 'online').length;
+  const totalPosts = users.reduce((s, u) => s + (u.totalPosts || 0), 0);
+  const totalSeeded = users.reduce((s, u) => s + (u.totalGroupsSeeded || 0), 0);
+  const totalScraped = users.reduce((s, u) => s + (u.totalScraped || 0), 0);
+  const totalAccounts = users.reduce((s, u) => s + (u.accountsCount || 0), 0);
+  const totalFanpages = users.reduce((s, u) => s + (u.fanpagesCount || 0), 0);
 
-  const online = currentUsers.filter(u => timeAgo(u.lastCheck).ms >= 0 && timeAgo(u.lastCheck).ms < 15 * 60000).length;
-  const totalPosts = currentUsers.reduce((s, u) => s + (u.totalPosts || 0), 0);
-  const totalSeeded = currentUsers.reduce((s, u) => s + (u.totalGroupsSeeded || 0), 0);
-  const totalScraped = currentUsers.reduce((s, u) => s + (u.totalScraped || 0), 0);
-  const totalAccounts = currentUsers.reduce((s, u) => s + (u.accountsCount || 0), 0);
-  const totalFanpages = currentUsers.reduce((s, u) => s + (u.fanpagesCount || 0), 0);
   $('kpis').innerHTML = `
-    <div class="kpi"><div class="val">${currentUsers.length}</div><div class="lbl">Tổng nhân sự</div></div>
-    <div class="kpi"><div class="val" style="color:var(--green)">${online}</div><div class="lbl">Đang hoạt động (15p)</div></div>
-    <div class="kpi"><div class="val">${totalAccounts} / ${totalFanpages}</div><div class="lbl">Tổng Via / Fanpage</div></div>
-    <div class="kpi"><div class="val">${totalPosts}</div><div class="lbl">Tổng bài đã đăng</div></div>
-    <div class="kpi"><div class="val">${totalSeeded}</div><div class="lbl">Tổng nhóm đã seeding</div></div>
-    <div class="kpi"><div class="val">${totalScraped}</div><div class="lbl">Tổng data đã quét</div></div>
+    <div class="kpi"><div class="ic" style="background:var(--accent-soft);color:var(--accent)">👥</div><div><div class="val">${users.length}</div><div class="lbl">Tổng nhân sự</div></div></div>
+    <div class="kpi"><div class="ic" style="background:var(--green-soft);color:var(--green)">●</div><div><div class="val">${online}</div><div class="lbl">Đang hoạt động</div></div></div>
+    <div class="kpi"><div class="ic" style="background:#eef2ff;color:#4338ca">🧩</div><div><div class="val">${totalAccounts}/${totalFanpages}</div><div class="lbl">Via / Fanpage</div></div></div>
+    <div class="kpi"><div class="ic" style="background:#fff7ed;color:var(--amber)">📝</div><div><div class="val">${totalPosts}</div><div class="lbl">Bài đã đăng</div></div></div>
+    <div class="kpi"><div class="ic" style="background:#fdf2f8;color:#be185d">💬</div><div><div class="val">${totalSeeded}</div><div class="lbl">Nhóm đã seeding</div></div></div>
+    <div class="kpi"><div class="ic" style="background:#ecfeff;color:#0891b2">📍</div><div><div class="val">${totalScraped}</div><div class="lbl">Data đã quét</div></div></div>
   `;
-  $('subtitle').textContent = `Cập nhật lúc ${new Date().toLocaleTimeString('vi-VN')}`;
+  $('subtitle').textContent = `Cập nhật lúc ${new Date().toLocaleTimeString('vi-VN')} · ${users.length} tài khoản`;
+
+  renderList();
+  if (selectedUsername) {
+    const u = users.find(x => x.username === selectedUsername);
+    if (u) renderDetail(u); else { selectedUsername = null; $('detailPane').innerHTML = '<div class="empty-state">👈<div>Chọn 1 nhân sự bên trái để xem chi tiết</div></div>'; }
+  }
 }
 
-function applyFilterSort() {
+function renderList() {
   const q = $('searchInput').value.trim().toLowerCase();
   let rows = currentUsers.filter(u => !q || u.username.toLowerCase().includes(q));
   rows.sort((a, b) => {
-    const av = a[sortKey], bv = b[sortKey];
-    if (av < bv) return -1 * sortDir;
-    if (av > bv) return 1 * sortDir;
-    return 0;
+    const am = timeAgo(a.lastCheck).ms, bm = timeAgo(b.lastCheck).ms;
+    if (am === -1 && bm !== -1) return 1;
+    if (bm === -1 && am !== -1) return -1;
+    return am - bm;
   });
 
   if (!rows.length) {
-    $('empty').style.display = 'block';
-    $('tbody').innerHTML = '';
+    $('listPane').innerHTML = '<div class="empty-state">Không tìm thấy tài khoản nào.</div>';
     return;
   }
-  $('empty').style.display = 'none';
-  $('tbody').innerHTML = rows.map(u => `
-    <tr class="main-row" data-username="${escapeHtml(u.username)}">
-      <td><span class="chev">▶</span><b>${escapeHtml(u.username)}</b>${u.note ? ` <span style="color:var(--muted);font-size:11px">(${escapeHtml(u.note)})</span>` : ''}</td>
-      <td>${statusBadge(u)}</td>
-      <td>${escapeHtml(u.expiry || '—')}</td>
-      <td title="${u.lastCheck || ''}">${timeAgo(u.lastCheck).text}</td>
-      <td title="${u.lastLogin || ''}">${timeAgo(u.lastLogin).text}</td>
-      <td class="num">${u.accountsCount || 0} Via · ${u.fanpagesCount || 0} FP</td>
-      <td class="num">${u.appOpens || 0}</td>
-      <td class="num">${u.totalPosts || 0}</td>
-      <td class="num">${u.totalGroupsSeeded || 0}</td>
-      <td class="num">${u.totalScraped || 0}</td>
-    </tr>
-  `).join('');
 
-  document.querySelectorAll('tr.main-row').forEach(tr => {
-    tr.addEventListener('click', () => toggleDetail(tr));
-    if (openUsername && tr.dataset.username === openUsername) {
-      openUsername = null; // tránh tự mở lại vòng lặp vô hạn nếu toggleDetail gọi lại render
-      toggleDetail(tr);
-    }
+  $('listPane').innerHTML = rows.map(u => {
+    const st = statusInfo(u);
+    return `<div class="contact-row ${u.username === selectedUsername ? 'active' : ''}" data-username="${escapeHtml(u.username)}">
+      <div class="avatar" style="background:${avatarColor(u.username)}">${initials(u.username)}<span class="dot ${st.key}"></span></div>
+      <div>
+        <div class="c-name">${escapeHtml(u.username)}</div>
+        <div class="c-sub">${st.label}</div>
+      </div>
+      <div class="c-right">
+        <div>${timeAgo(u.lastCheck).text}</div>
+        <div>${u.totalPosts || 0} bài</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  document.querySelectorAll('.contact-row').forEach(row => {
+    row.addEventListener('click', () => {
+      selectedUsername = row.dataset.username;
+      renderList();
+      const u = currentUsers.find(x => x.username === selectedUsername);
+      if (u) renderDetail(u);
+    });
   });
 }
 
@@ -223,55 +279,58 @@ function eventMetaText(ev) {
   try { return JSON.stringify(m); } catch (_) { return ''; }
 }
 
-async function toggleDetail(tr) {
-  const existing = tr.nextElementSibling;
-  if (existing && existing.classList.contains('detail-row')) {
-    existing.remove();
-    tr.classList.remove('open');
-    if (openUsername === tr.dataset.username) openUsername = null;
-    return;
-  }
-  document.querySelectorAll('tr.detail-row').forEach(r => r.remove());
-  document.querySelectorAll('tr.main-row.open').forEach(r => r.classList.remove('open'));
-  tr.classList.add('open');
-  openUsername = tr.dataset.username;
+async function renderDetail(u) {
+  const st = statusInfo(u);
+  const pane = $('detailPane');
+  pane.innerHTML = `
+    <div class="d-head">
+      <div class="avatar" style="background:${avatarColor(u.username)}">${initials(u.username)}<span class="dot ${st.key}"></span></div>
+      <div>
+        <h2>${escapeHtml(u.username)} ${u.note ? `<span style="font-size:12px;color:var(--muted);font-weight:500">(${escapeHtml(u.note)})</span>` : ''}</h2>
+        <div class="sub">Hạn dùng: ${escapeHtml(u.expiry || '—')} · Máy: ${u.hasMachine ? '<code>' + escapeHtml((u.machineId || '').slice(0, 12)) + '…</code>' : 'Chưa ghim'}</div>
+      </div>
+      <div style="margin-left:auto"><span class="badge ${st.key}">${st.label}</span></div>
+    </div>
 
-  const username = tr.dataset.username;
-  const colCount = tr.children.length;
-  const detailTr = document.createElement('tr');
-  detailTr.className = 'detail-row';
-  detailTr.innerHTML = `<td colspan="${colCount}"><div class="detail-wrap">Đang tải lịch sử...</div></td>`;
-  tr.after(detailTr);
+    <div class="stat-grid">
+      <div class="stat-tile"><div class="n">${u.accountsCount || 0}</div><div class="l">Via cá nhân</div></div>
+      <div class="stat-tile"><div class="n">${u.fanpagesCount || 0}</div><div class="l">Fanpage</div></div>
+      <div class="stat-tile"><div class="n">${u.appOpens || 0}</div><div class="l">Số lần mở app</div></div>
+      <div class="stat-tile"><div class="n">${u.totalPosts || 0}</div><div class="l">Bài đã đăng</div></div>
+      <div class="stat-tile"><div class="n">${u.totalGroupsSeeded || 0}</div><div class="l">Nhóm đã seeding</div></div>
+      <div class="stat-tile"><div class="n">${u.totalScraped || 0}</div><div class="l">Data đã quét</div></div>
+      <div class="stat-tile"><div class="n">${timeAgo(u.lastLogin).text}</div><div class="l">Đăng nhập gần nhất</div></div>
+      <div class="stat-tile"><div class="n">${timeAgo(u.lastCheck).text}</div><div class="l">Hoạt động gần nhất</div></div>
+    </div>
+
+    <h3 class="section-title">Lịch sử hoạt động gần đây</h3>
+    <div class="evt-list" id="evtList"><div style="padding:16px;color:var(--muted);font-size:12.5px">Đang tải...</div></div>
+  `;
 
   try {
-    const res = await fetch(`${API}?action=events&admin_pass=${encodeURIComponent(getPass())}&username=${encodeURIComponent(username)}&limit=50`);
+    const res = await fetch(`${API}?action=events&admin_pass=${encodeURIComponent(getPass())}&username=${encodeURIComponent(u.username)}&limit=80`);
     const data = await res.json();
-    const wrap = detailTr.querySelector('.detail-wrap');
-    if (!data.ok) { wrap.textContent = 'Lỗi: ' + (data.error || 'không tải được'); return; }
-    if (!data.events.length) { wrap.innerHTML = '<h4>Lịch sử hoạt động</h4><div style="color:var(--muted);font-size:12.5px">Chưa có sự kiện nào.</div>'; return; }
+    const box = $('evtList');
+    if (!box) return; // người dùng đã chuyển sang nhân sự khác trước khi tải xong
+    if (!data.ok) { box.innerHTML = `<div style="padding:16px;color:var(--red);font-size:12.5px">Lỗi: ${escapeHtml(data.error || '')}</div>`; return; }
+    if (!data.events.length) { box.innerHTML = '<div style="padding:16px;color:var(--muted);font-size:12.5px">Chưa có sự kiện nào.</div>'; return; }
 
-    wrap.innerHTML = `<h4>Lịch sử hoạt động gần đây (${data.events.length})</h4><div class="evt-list">` +
-      data.events.map(ev => {
-        const [icon, label] = EVENT_LABELS[ev.eventType] || ['•', ev.eventType];
-        const meta = eventMetaText(ev);
-        const when = new Date(ev.at).toLocaleString('vi-VN');
-        return `<div class="evt-item">
-          <span class="evt-icon">${icon}</span>
-          <span><b>${escapeHtml(label)}</b>${ev.count > 1 ? ` ×${ev.count}` : ''}</span>
-          ${meta ? `<span class="evt-meta">${escapeHtml(meta)}</span>` : ''}
-          <span class="evt-time">${when}</span>
-        </div>`;
-      }).join('') + '</div>';
+    box.innerHTML = data.events.map(ev => {
+      const [icon, label] = EVENT_LABELS[ev.eventType] || ['•', ev.eventType];
+      const meta = eventMetaText(ev);
+      const when = new Date(ev.at).toLocaleString('vi-VN');
+      return `<div class="evt-item">
+        <div class="evt-icon">${icon}</div>
+        <span><b>${escapeHtml(label)}</b>${ev.count > 1 ? ` ×${ev.count}` : ''}</span>
+        ${meta ? `<span class="evt-meta" title="${escapeHtml(meta)}">${escapeHtml(meta)}</span>` : ''}
+        <span class="evt-time">${when}</span>
+      </div>`;
+    }).join('');
   } catch (e) {
-    detailTr.querySelector('.detail-wrap').textContent = 'Lỗi kết nối: ' + e.message;
+    const box = $('evtList');
+    if (box) box.innerHTML = `<div style="padding:16px;color:var(--red);font-size:12.5px">Lỗi kết nối: ${escapeHtml(e.message)}</div>`;
   }
 }
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-function $(id) { return document.getElementById(id); }
 
 async function loadStats() {
   const pass = getPass();
@@ -279,10 +338,7 @@ async function loadStats() {
   try {
     const res = await fetch(`${API}?action=list_users&admin_pass=${encodeURIComponent(pass)}`);
     const data = await res.json();
-    if (!data.ok) {
-      showGate(data.error || 'Sai mật khẩu quản trị.');
-      return;
-    }
+    if (!data.ok) { showGate(data.error || 'Sai mật khẩu quản trị.'); return; }
     $('gate').style.display = 'none';
     $('app').style.display = 'block';
     render(data.users || []);
@@ -298,36 +354,25 @@ function showGate(err) {
   if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
 }
 
+function startAutoRefresh() {
+  if (!refreshTimer) refreshTimer = setInterval(loadStats, 30000);
+}
+
 $('enterBtn').addEventListener('click', () => {
   const p = $('passInput').value.trim();
   if (!p) { $('err').textContent = 'Vui lòng nhập mật khẩu.'; return; }
   setPass(p);
-  loadStats().then(() => {
-    if ($('app').style.display !== 'none' && !refreshTimer) {
-      refreshTimer = setInterval(loadStats, 30000);
-    }
-  });
+  loadStats().then(() => { if ($('app').style.display !== 'none') startAutoRefresh(); });
 });
 $('passInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('enterBtn').click(); });
 $('refreshBtn').addEventListener('click', loadStats);
-$('logoutBtn').addEventListener('click', () => {
+$('navLogout').addEventListener('click', () => {
   localStorage.removeItem('gk_admin_pass');
   showGate();
 });
-$('searchInput').addEventListener('input', applyFilterSort);
-document.querySelectorAll('th[data-key]').forEach(th => {
-  th.addEventListener('click', () => {
-    const key = th.dataset.key;
-    if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = -1; }
-    applyFilterSort();
-  });
-});
+$('searchInput').addEventListener('input', renderList);
 
-loadStats().then(() => {
-  if ($('app').style.display !== 'none' && !refreshTimer) {
-    refreshTimer = setInterval(loadStats, 30000);
-  }
-});
+loadStats().then(() => { if ($('app').style.display !== 'none') startAutoRefresh(); });
 </script>
 </body>
 </html>
