@@ -118,6 +118,31 @@
   .rank-pos { font-family: var(--mono); color: var(--muted-2); width: 28px; display: inline-block; }
   .rank-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
   td.num, th.num { font-family: var(--mono); }
+
+  /* ── Feature sections (detail panel) ── */
+  .feat-section { border: 1px solid var(--border); border-radius: 3px; margin-bottom: 14px; }
+  .feat-head { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--border); background: #faf9fc; }
+  .feat-head .t { font-weight: 700; font-size: 12px; }
+  .feat-head .n { font-family: var(--mono); font-weight: 700; font-size: 15px; }
+  .feat-body { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .feat-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .feat-row .fl { width: 108px; flex-shrink: 0; color: var(--muted); }
+  .feat-row .fb { flex: 1; height: 7px; background: #f0eff5; border-radius: 2px; overflow: hidden; }
+  .feat-row .fb i { display: block; height: 100%; background: var(--accent); }
+  .feat-row .fv { width: 40px; flex-shrink: 0; text-align: right; font-family: var(--mono); font-weight: 600; }
+  .feat-empty { color: var(--muted-2); font-size: 11.5px; }
+
+  /* ── Ranking boards (grouped by metric) ── */
+  .rank-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px,1fr)); gap: 14px; margin-top: 14px; }
+  .rank-board { border: 1px solid var(--border); border-radius: 3px; background: #fff; }
+  .rank-board-head { padding: 8px 14px; border-bottom: 1px solid var(--border); background: #faf9fc; font-weight: 700; font-size: 12px; }
+  .rank-board-body { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .rb-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+  .rb-row .rb-pos { width: 16px; color: var(--muted-2); font-family: var(--mono); }
+  .rb-row .rb-name { width: 92px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .rb-row .rb-bar { flex: 1; height: 6px; background: #f0eff5; border-radius: 2px; overflow: hidden; }
+  .rb-row .rb-bar i { display: block; height: 100%; background: var(--text); }
+  .rb-row .rb-val { width: 32px; text-align: right; font-family: var(--mono); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -184,8 +209,6 @@ let refreshTimer = null;
 let currentPeriod = 'all';
 let periodSummary = {}; // { username: { post_published, group_seeded, maps_scraped, login } }
 let currentView = 'overview';
-let rankSortKey = 'total';
-let rankSortDir = -1;
 
 function getPeriodRange(period) {
   if (period === 'all') return null;
@@ -335,16 +358,59 @@ const EVENT_LABELS = {
   login: 'Đăng nhập',
   post_published: 'Đăng bài',
   group_seeded: 'Seeding nhóm',
-  maps_scraped: 'Quét Maps'
+  maps_scraped: 'Quét Maps',
+  account_warmed: 'Nuôi tài khoản'
 };
 
 function eventMetaText(ev) {
   const m = ev.metadata;
   if (!m) return '—';
+  if (m.accountType && m.url) return `[${m.accountType === 'fanpage' ? 'Fanpage' : 'Via'}] ${m.url}`;
+  if (m.accountName) return m.accountName;
   if (m.url) return m.url;
   if (m.machine_id) return 'Máy: ' + m.machine_id;
   if (m.query) return 'Từ khóa: ' + m.query;
   try { return JSON.stringify(m); } catch (_) { return '—'; }
+}
+
+function barRow(label, value, max) {
+  const pct = max > 0 ? Math.round((value / max) * 100) : 0;
+  return `<div class="feat-row"><div class="fl">${escapeHtml(label)}</div><div class="fb"><i style="width:${pct}%"></i></div><div class="fv">${fmtNum(value)}</div></div>`;
+}
+
+function renderFeatureSections(u) {
+  const posts = periodOrLifetime(u, 'post_published', u.totalPosts);
+  const seeded = periodOrLifetime(u, 'group_seeded', u.totalGroupsSeeded);
+  const scraped = periodOrLifetime(u, 'maps_scraped', u.totalScraped);
+  const warmed = periodOrLifetime(u, 'account_warmed', u.totalAccountWarmed);
+  const viaMax = Math.max(u.totalPostsVia || 0, u.totalPostsFanpage || 0, 1);
+
+  return `
+    <div class="feat-section">
+      <div class="feat-head"><div class="t">Đăng bài</div><div class="n">${fmtNum(posts)}</div></div>
+      <div class="feat-body">
+        ${barRow('Qua Via cá nhân', u.totalPostsVia || 0, viaMax)}
+        ${barRow('Qua Fanpage', u.totalPostsFanpage || 0, viaMax)}
+        <div class="feat-empty">Tỉ lệ Via/Fanpage tính trên toàn bộ thời gian (chưa hỗ trợ lọc theo giai đoạn)</div>
+      </div>
+    </div>
+    <div class="feat-section">
+      <div class="feat-head"><div class="t">Quản lý nhóm &amp; Seeding</div><div class="n">${fmtNum(seeded)}</div></div>
+      <div class="feat-body">
+        <div class="feat-row"><div class="fl">Danh mục nhóm</div><div class="fv" style="width:auto;margin-left:auto">${fmtNum(u.groupCategoriesCount)}</div></div>
+        <div class="feat-row"><div class="fl">Tổng số nhóm</div><div class="fv" style="width:auto;margin-left:auto">${fmtNum(u.groupsTotalCount)}</div></div>
+        <div class="feat-row"><div class="fl">Nhóm đã seeding</div><div class="fv" style="width:auto;margin-left:auto">${fmtNum(seeded)}</div></div>
+      </div>
+    </div>
+    <div class="feat-section">
+      <div class="feat-head"><div class="t">Quét Google Maps</div><div class="n">${fmtNum(scraped)}</div></div>
+      <div class="feat-body"><div class="feat-row"><div class="fl">Data đã quét</div><div class="fv" style="width:auto;margin-left:auto">${fmtNum(scraped)}</div></div></div>
+    </div>
+    <div class="feat-section">
+      <div class="feat-head"><div class="t">Nuôi tài khoản</div><div class="n">${fmtNum(warmed)}</div></div>
+      <div class="feat-body"><div class="feat-row"><div class="fl">Phiên nuôi thành công</div><div class="fv" style="width:auto;margin-left:auto">${fmtNum(warmed)}</div></div></div>
+    </div>
+  `;
 }
 
 async function renderDetail(u) {
@@ -360,16 +426,15 @@ async function renderDetail(u) {
       <span class="status-tag ${st.key}">${st.label}</span>
     </div>
 
-    <div class="section-title">Số liệu${currentPeriod === 'all' ? ' — toàn bộ thời gian' : ' — ' + PERIOD_LABELS[currentPeriod]}</div>
     <div class="data-grid">
+      <div class="data-cell"><div class="v">${fmtNum(u.appOpens)}</div><div class="l">Lần mở app (toàn bộ)</div></div>
+      <div class="data-cell"><div class="v" style="font-size:13px">${fmtDateTime(u.lastLogin)}</div><div class="l">Đăng nhập gần nhất</div></div>
       <div class="data-cell"><div class="v">${fmtNum(u.accountsCount)}</div><div class="l">Via cá nhân (hiện tại)</div></div>
       <div class="data-cell"><div class="v">${fmtNum(u.fanpagesCount)}</div><div class="l">Fanpage (hiện tại)</div></div>
-      <div class="data-cell"><div class="v">${fmtNum(u.appOpens)}</div><div class="l">Lần mở app (toàn bộ)</div></div>
-      <div class="data-cell"><div class="v">${fmtNum(periodOrLifetime(u, 'post_published', u.totalPosts))}</div><div class="l">Bài đã đăng</div></div>
-      <div class="data-cell"><div class="v">${fmtNum(periodOrLifetime(u, 'group_seeded', u.totalGroupsSeeded))}</div><div class="l">Nhóm seeding</div></div>
-      <div class="data-cell"><div class="v">${fmtNum(periodOrLifetime(u, 'maps_scraped', u.totalScraped))}</div><div class="l">Data đã quét</div></div>
-      <div class="data-cell" style="grid-column:span 2"><div class="v" style="font-size:13px">${fmtDateTime(u.lastLogin)}</div><div class="l">Đăng nhập gần nhất</div></div>
     </div>
+
+    <div class="section-title">Hiệu quả theo tính năng${currentPeriod === 'all' ? ' — toàn bộ thời gian' : ' — ' + PERIOD_LABELS[currentPeriod]}</div>
+    ${renderFeatureSections(u)}
 
     <div class="section-title">Lịch sử hoạt động</div>
     <div id="evtWrap"><div style="color:var(--muted-2);font-size:12px;padding:10px 0">Đang tải...</div></div>
@@ -400,56 +465,42 @@ async function renderDetail(u) {
 }
 
 const RANK_METRICS = [
-  { key: 'post_published', lifetimeKey: 'totalPosts', label: 'Bài đã đăng' },
-  { key: 'group_seeded', lifetimeKey: 'totalGroupsSeeded', label: 'Nhóm seeding' },
-  { key: 'maps_scraped', lifetimeKey: 'totalScraped', label: 'Data đã quét' }
+  { key: 'post_published', lifetimeKey: 'totalPosts', label: 'Đăng bài' },
+  { key: 'group_seeded', lifetimeKey: 'totalGroupsSeeded', label: 'Seeding nhóm' },
+  { key: 'maps_scraped', lifetimeKey: 'totalScraped', label: 'Quét Maps' },
+  { key: 'account_warmed', lifetimeKey: 'totalAccountWarmed', label: 'Nuôi tài khoản' }
 ];
+
+function renderRankBoard(metric) {
+  const rows = currentUsers
+    .map(u => ({ username: u.username, val: periodOrLifetime(u, metric.key, u[metric.lifetimeKey]) }))
+    .filter(r => r.val > 0)
+    .sort((a, b) => b.val - a.val)
+    .slice(0, 8);
+
+  if (!rows.length) {
+    return `<div class="rank-board"><div class="rank-board-head">${escapeHtml(metric.label)}</div><div class="rank-board-body"><div class="feat-empty">Chưa có dữ liệu.</div></div></div>`;
+  }
+
+  const max = rows[0].val || 1;
+  return `<div class="rank-board">
+    <div class="rank-board-head">${escapeHtml(metric.label)}</div>
+    <div class="rank-board-body">${rows.map((r, i) => `<div class="rb-row">
+      <div class="rb-pos">${i + 1}</div>
+      <div class="rb-name" title="${escapeHtml(r.username)}">${escapeHtml(r.username)}</div>
+      <div class="rb-bar"><i style="width:${Math.round((r.val / max) * 100)}%"></i></div>
+      <div class="rb-val">${fmtNum(r.val)}</div>
+    </div>`).join('')}</div>
+  </div>`;
+}
 
 function renderRanking() {
   const wrap = $('viewRanking');
-  const rows = currentUsers.map(u => {
-    const vals = {};
-    let total = 0;
-    RANK_METRICS.forEach(m => {
-      const v = periodOrLifetime(u, m.key, u[m.lifetimeKey]);
-      vals[m.key] = v;
-      total += v;
-    });
-    return { username: u.username, ...vals, total };
-  });
-
-  rows.sort((a, b) => (a[rankSortKey] - b[rankSortKey]) * rankSortDir);
-
   const periodLabel = PERIOD_LABELS[currentPeriod];
   wrap.innerHTML = `
-    <div class="section-title" style="margin-bottom:12px">Xếp hạng theo sản lượng — ${periodLabel}</div>
-    <table class="rank-table">
-      <thead><tr>
-        <th style="width:40px">#</th>
-        <th>Tài khoản</th>
-        <th class="num" data-sort="post_published">Bài đăng</th>
-        <th class="num" data-sort="group_seeded">Seeding</th>
-        <th class="num" data-sort="maps_scraped">Data quét</th>
-        <th class="num" data-sort="total">Tổng</th>
-      </tr></thead>
-      <tbody>${rows.map((r, i) => `<tr>
-        <td class="rank-pos">${i + 1}</td>
-        <td><span class="rank-name"><span class="avatar" style="width:20px;height:20px;font-size:9px;border-radius:3px;background:${avatarColor(r.username)}">${initials(r.username)}</span>${escapeHtml(r.username)}</span></td>
-        <td class="num">${fmtNum(r.post_published)}</td>
-        <td class="num">${fmtNum(r.group_seeded)}</td>
-        <td class="num">${fmtNum(r.maps_scraped)}</td>
-        <td class="num"><b>${fmtNum(r.total)}</b></td>
-      </tr>`).join('')}</tbody>
-    </table>
+    <div class="section-title">Xếp hạng theo từng đầu mục — ${periodLabel}</div>
+    <div class="rank-grid">${RANK_METRICS.map(renderRankBoard).join('')}</div>
   `;
-
-  wrap.querySelectorAll('th[data-sort]').forEach(th => {
-    th.addEventListener('click', () => {
-      const key = th.dataset.sort;
-      if (rankSortKey === key) rankSortDir *= -1; else { rankSortKey = key; rankSortDir = -1; }
-      renderRanking();
-    });
-  });
 }
 
 function switchView(view) {

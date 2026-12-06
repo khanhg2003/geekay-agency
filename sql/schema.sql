@@ -11,11 +11,16 @@ create table if not exists licenses (
   last_login timestamptz,
   last_check timestamptz,
   total_posts integer not null default 0,
+  total_posts_via integer not null default 0,
+  total_posts_fanpage integer not null default 0,
   total_groups_seeded integer not null default 0,
   total_scraped integer not null default 0,
+  total_account_warmed integer not null default 0,
   app_opens integer not null default 0,
   accounts_count integer not null default 0,
   fanpages_count integer not null default 0,
+  group_categories_count integer not null default 0,
+  groups_total_count integer not null default 0,
   created_at timestamptz not null default now()
 );
 
@@ -44,10 +49,16 @@ returns void as $$
 begin
   if p_counter = 'total_posts' then
     update licenses set total_posts = total_posts + p_amount where username = p_username;
+  elsif p_counter = 'total_posts_via' then
+    update licenses set total_posts_via = total_posts_via + p_amount where username = p_username;
+  elsif p_counter = 'total_posts_fanpage' then
+    update licenses set total_posts_fanpage = total_posts_fanpage + p_amount where username = p_username;
   elsif p_counter = 'total_groups_seeded' then
     update licenses set total_groups_seeded = total_groups_seeded + p_amount where username = p_username;
   elsif p_counter = 'total_scraped' then
     update licenses set total_scraped = total_scraped + p_amount where username = p_username;
+  elsif p_counter = 'total_account_warmed' then
+    update licenses set total_account_warmed = total_account_warmed + p_amount where username = p_username;
   elsif p_counter = 'app_opens' then
     update licenses set app_opens = app_opens + p_amount where username = p_username;
   end if;

@@ -153,6 +153,8 @@ async function handleCheck(q, res) {
   const patch = { last_check: new Date().toISOString() };
   if (q.accountsCount !== undefined) patch.accounts_count = Math.max(0, parseInt(q.accountsCount, 10) || 0);
   if (q.fanpagesCount !== undefined) patch.fanpages_count = Math.max(0, parseInt(q.fanpagesCount, 10) || 0);
+  if (q.groupCategoriesCount !== undefined) patch.group_categories_count = Math.max(0, parseInt(q.groupCategoriesCount, 10) || 0);
+  if (q.groupsTotalCount !== undefined) patch.groups_total_count = Math.max(0, parseInt(q.groupsTotalCount, 10) || 0);
   await supabase.from('licenses').update(patch).eq('username', row.username);
   await supabase.rpc('increment_usage_counter', { p_username: row.username, p_counter: 'app_opens', p_amount: 1 });
 
@@ -298,10 +300,15 @@ async function handleListUsers(q, res) {
       lastCheck: row.last_check || '',
       appOpens: row.app_opens || 0,
       totalPosts: row.total_posts || 0,
+      totalPostsVia: row.total_posts_via || 0,
+      totalPostsFanpage: row.total_posts_fanpage || 0,
       totalGroupsSeeded: row.total_groups_seeded || 0,
       totalScraped: row.total_scraped || 0,
+      totalAccountWarmed: row.total_account_warmed || 0,
       accountsCount: row.accounts_count || 0,
-      fanpagesCount: row.fanpages_count || 0
+      fanpagesCount: row.fanpages_count || 0,
+      groupCategoriesCount: row.group_categories_count || 0,
+      groupsTotalCount: row.groups_total_count || 0
     };
   });
 
@@ -364,7 +371,8 @@ async function handlePeriodSummary(q, res) {
 const TRACK_COUNTER_BY_EVENT = {
   post_published: 'total_posts',
   group_seeded: 'total_groups_seeded',
-  maps_scraped: 'total_scraped'
+  maps_scraped: 'total_scraped',
+  account_warmed: 'total_account_warmed'
 };
 
 async function handleTrack(q, res) {
@@ -391,6 +399,12 @@ async function handleTrack(q, res) {
   const counterColumn = TRACK_COUNTER_BY_EVENT[eventType];
   if (counterColumn) {
     await supabase.rpc('increment_usage_counter', { p_username: username, p_counter: counterColumn, p_amount: eventCount });
+  }
+
+  // Đăng bài: phân loại thêm theo Via cá nhân hay Fanpage để biết nhân sự dùng kênh nào là chính.
+  if (eventType === 'post_published' && metadata?.accountType) {
+    const sub = metadata.accountType === 'fanpage' ? 'total_posts_fanpage' : 'total_posts_via';
+    await supabase.rpc('increment_usage_counter', { p_username: username, p_counter: sub, p_amount: eventCount });
   }
 
   return res.json({ ok: true });
