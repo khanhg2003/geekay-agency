@@ -143,6 +143,22 @@
   .rb-row .rb-bar { flex: 1; height: 6px; background: #f0eff5; border-radius: 2px; overflow: hidden; }
   .rb-row .rb-bar i { display: block; height: 100%; background: var(--text); }
   .rb-row .rb-val { width: 32px; text-align: right; font-family: var(--mono); font-weight: 600; }
+
+  .btn-primary { background: var(--text); color: #fff; border-color: var(--text); }
+  .btn-primary:hover { background: #2b2933; border-color: #2b2933; }
+  .btn-danger { color: var(--red); border-color: #f3c1cb; }
+  .btn-danger:hover { background: #fef2f4; border-color: var(--red); }
+
+  /* ── Modal ── */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(21,20,26,0.42); display: none; align-items: center; justify-content: center; z-index: 50; }
+  .modal-backdrop.open { display: flex; }
+  .modal-box { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; width: 400px; max-width: calc(100vw - 24px); padding: 20px 22px; }
+  .modal-box h3 { margin: 0 0 14px; font-size: 14px; font-weight: 700; }
+  .form-field { margin-bottom: 11px; }
+  .form-field label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .form-field input { width: 100%; padding: 7px 10px; border: 1px solid var(--border-2); border-radius: 3px; font-size: 12.5px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .modal-msg { font-size: 11.5px; min-height: 16px; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -181,6 +197,7 @@
           </div>
           <input type="text" id="searchInput" placeholder="Tìm tài khoản...">
           <button class="btn" id="refreshBtn">Làm mới</button>
+          <button class="btn btn-primary" id="openAddModalBtn">+ Cấp tài khoản</button>
         </div>
       </div>
 
@@ -197,6 +214,37 @@
       </div>
 
       <div class="rank-wrap" id="viewRanking" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="addModal">
+  <div class="modal-box">
+    <h3>Cấp hoặc cập nhật tài khoản</h3>
+    <div class="form-field">
+      <label>Tên tài khoản *</label>
+      <input type="text" id="mUsername" placeholder="vd: duyhb" autocomplete="off">
+    </div>
+    <div class="form-field">
+      <label>Mật khẩu *</label>
+      <input type="text" id="mPassword" placeholder="vd: Ftel@2026" autocomplete="off">
+    </div>
+    <div class="form-field">
+      <label>Hạn sử dụng *</label>
+      <input type="date" id="mExpiry">
+    </div>
+    <div class="form-field">
+      <label>Mã máy ghim sẵn (để trống nếu cho tự ghim lần đầu)</label>
+      <input type="text" id="mMachineId" placeholder="32 ký tự hex (không bắt buộc)" autocomplete="off" class="mono">
+    </div>
+    <div class="form-field">
+      <label>Ghi chú</label>
+      <input type="text" id="mNote" placeholder="vd: Sale FTEL (ghi Admin nếu là quản trị)" autocomplete="off">
+    </div>
+    <div class="modal-msg" id="mMsg"></div>
+    <div class="modal-actions">
+      <button class="btn" id="closeAddModalBtn">Đóng</button>
+      <button class="btn btn-primary" id="submitAddUserBtn">Lưu tài khoản</button>
     </div>
   </div>
 </div>
@@ -273,10 +321,13 @@ function avatarColor(name) {
 }
 function initials(name) { return (name || '?').trim().slice(0, 2).toUpperCase(); }
 
+// Dùng last_page_view (chỉ cập nhật khi 1 trang extension THỰC SỰ được mở) làm tín hiệu
+// "đang hoạt động" — KHÔNG dùng last_check, vì last_check còn bị 1 báo thức chạy nền mỗi
+// 10 phút cập nhật độc lập với việc có ai thao tác hay không (xem comment trong api/license.js).
 function statusInfo(u) {
   if (u.isExpired) return { key: 'expired', label: 'Hết hạn' };
   if (String(u.status).toLowerCase() === 'locked') return { key: 'locked', label: 'Đã khóa' };
-  const ago = timeAgo(u.lastCheck).ms;
+  const ago = timeAgo(u.lastPageView).ms;
   if (ago >= 0 && ago < 15 * 60000) return { key: 'online', label: 'Hoạt động' };
   if (ago >= 0 && ago < 24 * 3600000) return { key: 'idle', label: 'Rời rạc' };
   return { key: 'offline', label: 'Không hoạt động' };
@@ -320,7 +371,7 @@ function renderList() {
   const q = $('searchInput').value.trim().toLowerCase();
   let rows = currentUsers.filter(u => !q || u.username.toLowerCase().includes(q));
   rows.sort((a, b) => {
-    const am = timeAgo(a.lastCheck).ms, bm = timeAgo(b.lastCheck).ms;
+    const am = timeAgo(a.lastPageView).ms, bm = timeAgo(b.lastPageView).ms;
     if (am === -1 && bm !== -1) return 1;
     if (bm === -1 && am !== -1) return -1;
     return am - bm;
@@ -338,7 +389,7 @@ function renderList() {
           <div class="c-sub"><span class="status-dot ${st.key}"></span>${st.label}</div>
         </div>
       </div>
-      <div class="c-right">${timeAgo(u.lastCheck).text}</div>
+      <div class="c-right">${timeAgo(u.lastPageView).text}</div>
     </div>`;
   }).join('');
 
@@ -423,14 +474,20 @@ async function renderDetail(u) {
         <h2>${escapeHtml(u.username)}${u.note ? ` <span style="font-size:11.5px;color:var(--muted);font-weight:500">— ${escapeHtml(u.note)}</span>` : ''}</h2>
         <div class="sub">Hạn dùng ${escapeHtml(u.expiry || '—')} · Máy: ${u.hasMachine ? escapeHtml(u.machineId || '') : 'chưa ghim'}</div>
       </div>
-      <span class="status-tag ${st.key}">${st.label}</span>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <button class="btn" id="btnEditUser">Sửa / Mật khẩu</button>
+        <button class="btn" id="btnRenewUser">+1 năm</button>
+        ${u.hasMachine ? '<button class="btn btn-danger" id="btnResetMachine">Gỡ mã máy</button>' : ''}
+        <span class="status-tag ${st.key}">${st.label}</span>
+      </div>
     </div>
 
     <div class="data-grid">
-      <div class="data-cell"><div class="v">${fmtNum(u.appOpens)}</div><div class="l">Lần mở app (toàn bộ)</div></div>
-      <div class="data-cell"><div class="v" style="font-size:13px">${fmtDateTime(u.lastLogin)}</div><div class="l">Đăng nhập gần nhất</div></div>
+      <div class="data-cell"><div class="v" style="font-size:13px">${fmtDateTime(u.lastPageView)}</div><div class="l">Mở trang gần nhất (hoạt động thật)</div></div>
+      <div class="data-cell"><div class="v" style="font-size:13px">${fmtDateTime(u.lastLogin) === '—' ? 'Chưa từng nhập lại' : fmtDateTime(u.lastLogin)}</div><div class="l">Lần nhập mật khẩu gần nhất*</div></div>
       <div class="data-cell"><div class="v">${fmtNum(u.accountsCount)}</div><div class="l">Via cá nhân (hiện tại)</div></div>
       <div class="data-cell"><div class="v">${fmtNum(u.fanpagesCount)}</div><div class="l">Fanpage (hiện tại)</div></div>
+      <div class="data-cell" style="grid-column:span 4"><div class="feat-empty">* Chỉ xảy ra khi kích hoạt máy mới hoặc đăng xuất rồi vào lại — máy đã ghim thì không cần nhập lại, nên số này thường "cũ" hơn nhiều so với "Mở trang gần nhất". Số lần đồng bộ license nền (không phản ánh người dùng thật): ${fmtNum(u.appOpens)}.</div></div>
     </div>
 
     <div class="section-title">Hiệu quả theo tính năng${currentPeriod === 'all' ? ' — toàn bộ thời gian' : ' — ' + PERIOD_LABELS[currentPeriod]}</div>
@@ -439,6 +496,22 @@ async function renderDetail(u) {
     <div class="section-title">Lịch sử hoạt động</div>
     <div id="evtWrap"><div style="color:var(--muted-2);font-size:12px;padding:10px 0">Đang tải...</div></div>
   `;
+
+  $('btnEditUser')?.addEventListener('click', () => openUserModal(u));
+  $('btnRenewUser')?.addEventListener('click', async () => {
+    if (!confirm(`Gia hạn thêm 365 ngày cho tài khoản "${u.username}"?`)) return;
+    const res = await fetch(`${API}?action=renew&admin_pass=${encodeURIComponent(getPass())}&username=${encodeURIComponent(u.username)}&days=365`);
+    const d = await res.json();
+    alert(d.ok ? d.message : ('Lỗi: ' + (d.error || '')));
+    if (d.ok) loadStats();
+  });
+  $('btnResetMachine')?.addEventListener('click', async () => {
+    if (!confirm(`Gỡ mã máy đã ghim của "${u.username}" để đăng nhập sang máy mới?`)) return;
+    const res = await fetch(`${API}?action=reset_machine&admin_pass=${encodeURIComponent(getPass())}&username=${encodeURIComponent(u.username)}`);
+    const d = await res.json();
+    alert(d.ok ? d.message : ('Lỗi: ' + (d.error || '')));
+    if (d.ok) loadStats();
+  });
 
   try {
     const res = await fetch(`${API}?action=events&admin_pass=${encodeURIComponent(getPass())}&username=${encodeURIComponent(u.username)}&limit=100`);
@@ -544,6 +617,80 @@ $('enterBtn').addEventListener('click', () => {
 });
 $('passInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('enterBtn').click(); });
 $('refreshBtn').addEventListener('click', loadStats);
+
+function defaultNextYearIso() {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function vnDateToIso(vn) {
+  const m = String(vn || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : defaultNextYearIso();
+}
+
+function openUserModal(prefill) {
+  $('mUsername').value = prefill ? prefill.username : '';
+  $('mUsername').readOnly = Boolean(prefill);
+  $('mPassword').value = prefill ? (prefill.password || '') : '';
+  $('mExpiry').value = prefill ? vnDateToIso(prefill.expiry) : defaultNextYearIso();
+  $('mMachineId').value = prefill ? (prefill.machineId || '') : '';
+  $('mNote').value = prefill ? (prefill.note || '') : '';
+  $('mMsg').textContent = '';
+  $('addModal').classList.add('open');
+  (prefill ? $('mPassword') : $('mUsername')).focus();
+}
+
+$('openAddModalBtn').addEventListener('click', () => openUserModal(null));
+$('closeAddModalBtn').addEventListener('click', () => $('addModal').classList.remove('open'));
+$('addModal').addEventListener('click', e => { if (e.target === $('addModal')) $('addModal').classList.remove('open'); });
+
+$('submitAddUserBtn').addEventListener('click', async () => {
+  const username = $('mUsername').value.trim();
+  const password = $('mPassword').value.trim();
+  const expiry = $('mExpiry').value.trim();
+  const machineId = $('mMachineId').value.trim();
+  const note = $('mNote').value.trim();
+  const msg = $('mMsg');
+
+  if (!username || !password || !expiry) {
+    msg.style.color = 'var(--red)';
+    msg.textContent = 'Vui lòng nhập đủ Tài khoản, Mật khẩu và Hạn sử dụng.';
+    return;
+  }
+
+  const btn = $('submitAddUserBtn');
+  btn.disabled = true;
+  msg.style.color = 'var(--muted)';
+  msg.textContent = 'Đang lưu lên máy chủ...';
+
+  try {
+    const u = new URL(API);
+    u.searchParams.set('action', 'migrate_user');
+    u.searchParams.set('admin_pass', getPass());
+    u.searchParams.set('username', username);
+    u.searchParams.set('password', password);
+    u.searchParams.set('expiry', expiry);
+    u.searchParams.set('machineId', machineId);
+    u.searchParams.set('status', 'active');
+    u.searchParams.set('note', note);
+    const res = await fetch(u.toString());
+    const data = await res.json();
+    if (!data.ok) {
+      msg.style.color = 'var(--red)';
+      msg.textContent = data.error || 'Không thể lưu tài khoản.';
+      return;
+    }
+    $('addModal').classList.remove('open');
+    selectedUsername = username;
+    await loadStats();
+  } catch (e) {
+    msg.style.color = 'var(--red)';
+    msg.textContent = 'Lỗi kết nối: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
 $('navLogout').addEventListener('click', () => { localStorage.removeItem('gk_admin_pass'); showGate(); });
 $('searchInput').addEventListener('input', renderList);
 document.querySelectorAll('.nav-item[data-view]').forEach(el => {

@@ -146,10 +146,13 @@ async function handleCheck(q, res) {
 
   const daysLeft = Math.ceil((expiryDate.getTime() - Date.now()) / 86400000);
 
-  // "check" chạy định kỳ mỗi khi extension mở/hoạt động -> dùng chính nó làm tín hiệu
-  // "tần suất sử dụng" (app_opens) + "lần hoạt động gần nhất" (last_check), không cần
-  // extension gọi thêm 1 API riêng cho việc này. Đồng thời cập nhật luôn "đang có bao nhiêu
-  // tài khoản Facebook/Fanpage đã setup" (snapshot hiện tại, không phải cộng dồn).
+  // LƯU Ý QUAN TRỌNG: "check" này còn được GỌI TỪ 1 chrome.alarms CHẠY NỀN MỖI 10 PHÚT
+  // (worker.js, báo thức 'auto_cookie_sync') — HOÀN TOÀN ĐỘC LẬP với việc nhân sự có thật
+  // sự mở/dùng extension hay không, miễn Chrome còn chạy là báo thức vẫn tự gọi. Vì vậy
+  // last_check/app_opens KHÔNG được dùng làm tín hiệu "đang hoạt động" trên dashboard —
+  // tín hiệu thật nằm ở last_page_view (action=heartbeat), chỉ cập nhật khi 1 trang
+  // extension THỰC SỰ được mở (sidebar.js tải trang). last_check/app_opens ở đây chỉ dùng
+  // để nội bộ biết license đã đồng bộ lần cuối khi nào.
   const patch = { last_check: new Date().toISOString() };
   if (q.accountsCount !== undefined) patch.accounts_count = Math.max(0, parseInt(q.accountsCount, 10) || 0);
   if (q.fanpagesCount !== undefined) patch.fanpages_count = Math.max(0, parseInt(q.fanpagesCount, 10) || 0);
@@ -166,6 +169,22 @@ async function handleCheck(q, res) {
     daysLeft,
     note: row.note || ''
   });
+}
+
+// ── Action MỚI: tín hiệu "hoạt động thật" — chỉ gọi từ sidebar.js khi 1 trang extension
+// THỰC SỰ được mở (không gọi từ báo thức nền), dùng để xác định online/idle/offline trên
+// dashboard thay vì last_check (dễ bị báo thức nền 10 phút/lần làm sai lệch — xem handleCheck).
+async function handleHeartbeat(q, res) {
+  const username = String(q.username || '').trim();
+  if (!username) return res.json({ ok: false, error: 'Thiếu username' });
+
+  const { error } = await supabase
+    .from('licenses')
+    .update({ last_page_view: new Date().toISOString() })
+    .ilike('username', username);
+
+  if (error) return res.json({ ok: false, error: 'Lỗi ghi nhận: ' + error.message });
+  return res.json({ ok: true });
 }
 
 async function handleAddUser(q, res) {
@@ -298,6 +317,7 @@ async function handleListUsers(q, res) {
       note: row.note || '',
       lastLogin: row.last_login || '',
       lastCheck: row.last_check || '',
+      lastPageView: row.last_page_view || '',
       appOpens: row.app_opens || 0,
       totalPosts: row.total_posts || 0,
       totalPostsVia: row.total_posts_via || 0,
@@ -443,6 +463,7 @@ module.exports = async (req, res) => {
     if (action === 'ping') return res.json({ ok: true, message: 'pong' });
     if (action === 'login') return await handleLogin(q, res);
     if (action === 'check') return await handleCheck(q, res);
+    if (action === 'heartbeat') return await handleHeartbeat(q, res);
     if (action === 'add_user') return await handleAddUser(q, res);
     if (action === 'migrate_user') return await handleMigrateUser(q, res);
     if (action === 'renew') return await handleRenew(q, res);

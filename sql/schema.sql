@@ -10,6 +10,7 @@ create table if not exists licenses (
   note text not null default '',
   last_login timestamptz,
   last_check timestamptz,
+  last_page_view timestamptz,
   total_posts integer not null default 0,
   total_posts_via integer not null default 0,
   total_posts_fanpage integer not null default 0,
